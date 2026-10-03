@@ -16,14 +16,14 @@ export function quantile(sorted: number[], q: number): number {
  * Stats over clean asking prices. Drops wild outliers first (outside 3x IQR fences),
  * so a few placeholder-ish prices that slipped through don't move the median.
  */
-export function computeStats(prices: number[]): Stats | null {
+export function computeStats(prices: number[], minSample = MIN_SAMPLE): Stats | null {
   const s = prices.filter(p => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
-  if (s.length < MIN_SAMPLE) return null;
+  if (s.length < minSample) return null;
   const q1 = quantile(s, 0.25);
   const q3 = quantile(s, 0.75);
   const iqr = q3 - q1;
   const kept = s.filter(p => p >= q1 - 3 * iqr && p <= q3 + 3 * iqr);
-  if (kept.length < MIN_SAMPLE) return null;
+  if (kept.length < minSample) return null;
   const cut = Math.floor(kept.length * 0.1);
   const trimmed = kept.slice(cut, kept.length - cut);
   return {
@@ -33,6 +33,26 @@ export function computeStats(prices: number[]): Stats | null {
     p75: Math.round(quantile(kept, 0.75)),
     trimmedMean: Math.round(trimmed.reduce((a, b) => a + b, 0) / trimmed.length),
   };
+}
+
+export interface Sample { id: string; shopName: string | null; price: number }
+
+/**
+ * Prices that go into computeStats: a shop counts once per product (its median asking price),
+ * since dealers repost the same phone 100+ times with prices nudged by a rupee; private
+ * sellers count once per ad. Mirrors public.recompute_price_stats().
+ */
+export function sellerSamples(ads: Sample[]): number[] {
+  const byShop = new Map<string, number[]>();
+  const out: number[] = [];
+  for (const a of ads) {
+    if (!a.shopName) { out.push(a.price); continue; }
+    const list = byShop.get(a.shopName) ?? [];
+    list.push(a.price);
+    byShop.set(a.shopName, list);
+  }
+  for (const prices of byShop.values()) out.push(quantile(prices.sort((a, b) => a - b), 0.5));
+  return out;
 }
 
 /** Percent below median (positive = cheaper than market). */

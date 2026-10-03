@@ -10,6 +10,7 @@ A personal Android app that shows ikman.lk phone listings priced **below the mar
 | `app/` | Expo (React Native) app, built in the cloud with EAS |
 | `.github/workflows/` | Manual-only (Actions unavailable on this account): CI tests, ikman probe, EAS build |
 | `docs/m0-spike-findings.md` | What the M0 spike found about ikman |
+| `docs/m2-pricing.md` | Pricing rules and first results |
 | `docs/OWNER-SETUP.md` | Account steps only the owner can do |
 
 ## Scraper quick start
@@ -34,5 +35,5 @@ The Edge Function is deployed from `supabase/functions/crawl/index.ts` plus `scr
 ## Status
 - [x] **M0** spike: done (see findings)
 - [x] **M1** backfill runs on Supabase: pg_cron ticks every minute, the `crawl` Edge Function crawls ~45 s per tick (brand → condition → district → city slices), writing listings, products, taxonomy and price history. After the backfill, ad pages are fetched every 2nd minute (~8k/day) for descriptions, storage and defect checks. Weekly re-backfill on Monday 03:07 (Sri Lanka); ads it misses get re-checked and marked removed if gone.
-- [~] **M2** pricing and defect rules done and tested. Next: stats job and a review CSV.
+- [x] **M2** pricing engine live in Postgres, refreshed every 10 min: used-phone market prices (one sample per shop), deal / suspicious / damaged tiers from `app_settings`, `deal_review` view for sanity checks. See [`docs/m2-pricing.md`](docs/m2-pricing.md).
 - [ ] M3 poll Edge Function + pg_cron · [ ] M4 app UI (design previews first) · [ ] M5 push · [ ] M6 LLM pass

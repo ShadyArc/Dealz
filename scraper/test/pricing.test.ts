@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucket, computeStats, pctBelow, tierFor, DEFAULT_DEAL_TIERS } from '../src/pricing.ts';
+import { bucket, computeStats, pctBelow, sellerSamples, tierFor, DEFAULT_DEAL_TIERS } from '../src/pricing.ts';
 
 test('computeStats needs a minimum sample', () => {
   assert.equal(computeStats([100, 200, 300, 400]), null);
@@ -34,4 +34,19 @@ test('bucket routes ads to the right feed', () => {
   assert.deepEqual(bucket({ ...base, price: 80_000, defective: true }), { feed: 'damaged', tier: 'Slightly low', pct: 20 });
   assert.equal(bucket({ ...base, price: 30_000, replica: true }).feed, 'none');
   assert.equal(bucket({ ...base, stats: null, price: 30_000 }).feed, 'none');
+});
+
+test('a dealer reposting one phone counts once', () => {
+  const dealer = Array.from({ length: 100 }, (_, i) => ({ id: `d${i}`, shopName: 'Phone World', price: 11_500 + (i % 3) }));
+  const privateSellers = [60_000, 62_000, 65_000, 66_000, 70_000].map((price, i) => ({ id: `p${i}`, shopName: null, price }));
+  const prices = sellerSamples([...dealer, ...privateSellers]);
+  assert.equal(prices.length, 6);
+  assert.ok(prices.includes(11_501));
+  // one dealer sample at 11.5k is now an outlier against five private sellers
+  assert.deepEqual(computeStats(prices), { n: 5, median: 65_000, p25: 62_000, p75: 66_000, trimmedMean: 64_600 });
+});
+
+test('computeStats respects a configured minimum sample', () => {
+  assert.equal(computeStats([100, 110, 120], 3)!.median, 110);
+  assert.equal(computeStats([100, 110, 120, 130, 140], 6), null);
 });
