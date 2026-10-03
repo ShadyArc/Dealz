@@ -353,3 +353,28 @@ export async function fetchShopStatus() {
   if (error) throw new Error(error.message);
   return (data ?? []) as ShopStatus[];
 }
+
+// ---- price watches on shop products ----------------------------------------------------------
+
+export interface ShopWatch { key: string; target_price: number | null; base_price: number | null; created_at: string; item: CatalogItem | null }
+
+/** Watch a product: alert on a new lowest price (only at or below target, when given). */
+export async function watchProduct(key: string, target: number | null) {
+  const { error } = await supabase.rpc('watch_product', { p_key: key, p_target: target });
+  if (error) throw new Error(error.message);
+}
+
+export async function unwatchProduct(key: string) {
+  const { error } = await supabase.from('shop_watches').delete().eq('key', key);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchWatches(): Promise<ShopWatch[]> {
+  const { data, error } = await supabase.from('shop_watches').select('key,target_price,base_price,created_at').order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Omit<ShopWatch, 'item'>[];
+  if (!rows.length) return [];
+  const { data: items } = await supabase.from('shop_catalog').select('*').in('key', rows.map(r => r.key));
+  const byKey = new Map(((items ?? []) as CatalogItem[]).map(i => [i.key, i]));
+  return rows.map(r => ({ ...r, item: byKey.get(r.key) ?? null }));
+}

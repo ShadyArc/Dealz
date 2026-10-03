@@ -1,11 +1,11 @@
 import { Feather } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stepper } from '../../components/Stepper';
 import { Button, Card, Chip, SectionTitle, Segmented, Txt } from '../../components/ui';
-import { fetchAlertVolume, fetchDistricts, type NotificationPrefs } from '../../lib/api';
+import { fetchAlertVolume, fetchDistricts, fetchWatches, type NotificationPrefs, type ShopWatch, unwatchProduct } from '../../lib/api';
 import { rs } from '../../lib/format';
 import { type DeviceStatus, fetchDeviceStatus, registerPush, sendTestPush, usePushState } from '../../lib/push';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
@@ -134,7 +134,44 @@ export default function AlertsScreen() {
         </Card>
       </View>
 
+      <Watches />
     </ScrollView>
+  );
+}
+
+/** Shop products this account watches for a lower price (set on a Shops product page). */
+function Watches() {
+  const [watches, setWatches] = useState<ShopWatch[] | null>(null);
+  useFocusEffect(useCallback(() => { fetchWatches().then(setWatches).catch(() => {}); }, []));
+  const remove = async (key: string) => {
+    setWatches(ws => ws?.filter(w => w.key !== key) ?? null);
+    await unwatchProduct(key).catch(() => fetchWatches().then(setWatches).catch(() => {}));
+  };
+  return (
+    <View style={styles.group}>
+      <SectionTitle>Watched shop prices</SectionTitle>
+      {!watches?.length ? (
+        <Txt style={styles.small}>Open a product in the Shops tab and tap Watch price to get an alert when it gets cheaper.</Txt>
+      ) : (
+        <Card style={{ gap: 4, paddingVertical: 6 }}>
+          {watches.map((w, i) => (
+            <View key={w.key} style={[styles.watchRow, i > 0 && styles.divider]}>
+              <Pressable style={{ flex: 1, gap: 2 }} accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/shop/[key]', params: { key: w.key } })}>
+                <Txt style={styles.label} numberOfLines={1}>{w.item?.title ?? 'Product'}</Txt>
+                <Txt style={styles.small} numberOfLines={1}>
+                  {w.item?.min_price ? `Now ${rs(w.item.min_price)} at ${w.item.cheapest_shop}` : 'Out of stock everywhere'}
+                  {w.target_price ? ` · alert at ${rs(w.target_price)} or less` : ' · alert on any drop'}
+                </Txt>
+              </Pressable>
+              <Pressable onPress={() => remove(w.key)} accessibilityRole="button" accessibilityLabel={`Stop watching ${w.item?.title ?? 'product'}`} hitSlop={10}>
+                <Feather name="x" size={18} color={color.textFaint} />
+              </Pressable>
+            </View>
+          ))}
+        </Card>
+      )}
+    </View>
   );
 }
 
@@ -222,4 +259,5 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, fontFamily: font.semibold },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  watchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
 });

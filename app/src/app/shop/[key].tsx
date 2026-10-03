@@ -4,8 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Empty, Txt } from '../../components/ui';
-import { type CatalogItem, fetchShopProduct, type ShopOffer } from '../../lib/api';
+import { Button, Empty, Segmented, Txt } from '../../components/ui';
+import { type CatalogItem, fetchShopProduct, fetchWatches, type ShopOffer, unwatchProduct, watchProduct } from '../../lib/api';
 import { ago, phoneDisplay, rs } from '../../lib/format';
 import { color, font, radius } from '../../theme';
 
@@ -50,6 +50,8 @@ export default function ShopProductScreen() {
           </Txt>
         </View>
 
+        <WatchCard productKey={key} cheapest={cheapest} />
+
         {inStock.map((o, i) => <OfferRow key={o.shop_id} offer={o} cheapest={i === 0 && inStock.length > 1} diff={cheapest ? o.price_lkr - cheapest : 0} />)}
         {out.length > 0 && <Txt style={styles.section}>Out of stock</Txt>}
         {out.map(o => <OfferRow key={o.shop_id} offer={o} cheapest={false} diff={0} />)}
@@ -59,6 +61,59 @@ export default function ShopProductScreen() {
         </Txt>
       </View>
     </ScrollView>
+  );
+}
+
+const DROPS = [{ key: '0', label: 'Any drop' }, { key: '5', label: '5% less' }, { key: '10', label: '10% less' }];
+
+/** "Tell me when it gets cheaper": a push alert on a new lowest price (or back in stock). */
+function WatchCard({ productKey, cheapest }: { productKey: string; cheapest: number | null }) {
+  const [watch, setWatch] = useState<{ target: number | null } | null | undefined>(undefined);
+  const [drop, setDrop] = useState('0');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+
+  useEffect(() => {
+    fetchWatches().then(ws => {
+      const w = ws.find(x => x.key === productKey);
+      setWatch(w ? { target: w.target_price } : null);
+    }).catch(() => setWatch(null));
+  }, [productKey]);
+
+  if (watch === undefined) return null;
+  const target = cheapest && drop !== '0' ? Math.floor((cheapest * (100 - Number(drop))) / 100 / 100) * 100 : null;
+  const act = async (fn: () => Promise<void>, next: { target: number | null } | null) => {
+    setBusy(true); setErr(false);
+    try { await fn(); setWatch(next); } catch { setErr(true); } finally { setBusy(false); }
+  };
+
+  if (watch) {
+    return (
+      <View style={styles.watch}>
+        <View style={styles.watchRow}>
+          <Feather name="bell" size={18} color={color.accent} />
+          <Txt style={[styles.watchText, { flex: 1 }]}>
+            {watch.target ? `Watching: alert when it’s ${rs(watch.target)} or less` : 'Watching: alert when it gets cheaper'}
+          </Txt>
+        </View>
+        <Button label={busy ? 'Saving…' : 'Stop watching'} kind="secondary" disabled={busy} onPress={() => act(() => unwatchProduct(productKey), null)} />
+        {err && <Txt style={styles.small}>Couldn’t save. Check your connection.</Txt>}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.watch}>
+      <View style={styles.watchRow}>
+        <Feather name="bell" size={18} color={color.textMuted} />
+        <Txt style={[styles.watchText, { flex: 1 }]}>{cheapest ? 'Tell me when it gets cheaper' : 'Tell me when it’s back in stock'}</Txt>
+      </View>
+      {cheapest != null && (
+        <Segmented label="How much cheaper" value={drop} items={DROPS} onChange={setDrop} accent={color.accent} onAccent={color.onAccent} />
+      )}
+      <Button label={busy ? 'Saving…' : target ? `Watch: alert at ${rs(target)} or less` : 'Watch price'} icon="bell" disabled={busy}
+        onPress={() => act(() => watchProduct(productKey, target), { target })} />
+      {err && <Txt style={styles.small}>Couldn’t save. Check your connection.</Txt>}
+    </View>
   );
 }
 
@@ -137,4 +192,7 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 14, fontFamily: font.bold, color: color.text },
   iconBtn: { marginLeft: 'auto', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.lineStrong },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 17 },
+  watch: { gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.accentLine },
+  watchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  watchText: { fontSize: 15, fontFamily: font.bold },
 });

@@ -85,9 +85,10 @@ export function useAlertTaps() {
     if (Platform.OS === 'web') return; // browser previews have no notifications
     const open = (r: Notifications.NotificationResponse | null) => {
       if (!r) return;
-      const data = r.notification.request.content.data as { id?: string } | undefined;
+      const data = r.notification.request.content.data as { id?: string; shopKey?: string } | undefined;
       Notifications.clearLastNotificationResponse();
       if (data?.id) router.push(`/ad/${data.id}`);
+      else if (data?.shopKey) router.push({ pathname: '/shop/[key]', params: { key: data.shopKey } });
       else router.navigate('/');
     };
     open(Notifications.getLastNotificationResponse());
