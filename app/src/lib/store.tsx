@@ -1,11 +1,16 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { type AppSettings, fetchSettings, type FeedFilters } from './api';
+import { type AppSettings, fetchMyPrefs, fetchSettings, type FeedFilters, saveMyPrefs, type UserPrefs } from './api';
+import { useAuth } from './auth';
 
 interface Store {
   filters: FeedFilters;
   setFilters: (f: FeedFilters) => void;
+  /** app-wide: deal levels, scanning (admin edits them) */
   settings: AppSettings | null;
   reloadSettings: () => Promise<void>;
+  /** this account's own alert settings and feed defaults */
+  prefs: UserPrefs | null;
+  savePrefs: (patch: Partial<UserPrefs>) => Promise<void>;
 }
 
 export const EMPTY_FILTERS: FeedFilters = { district: null, brands: [], minPrice: null, maxPrice: null, sort: 'newest' };
@@ -13,8 +18,11 @@ export const EMPTY_FILTERS: FeedFilters = { district: null, brands: [], minPrice
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const [filters, setFilters] = useState<FeedFilters>(EMPTY_FILTERS);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [prefs, setPrefs] = useState<UserPrefs | null>(null);
 
   const reloadSettings = useCallback(async () => {
     try {
@@ -23,25 +31,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // offline: screens fall back to default tiers
     }
   }, []);
+  useEffect(() => { reloadSettings(); }, [reloadSettings]);
 
-  // First load: the saved default district and sort become the starting filters.
+  // Signed in: the account's saved default district and sort become the starting filters.
   useEffect(() => {
-    (async () => {
-      try {
-        const s = await fetchSettings();
-        setSettings(s);
-        setFilters(f => ({
-          ...f,
-          district: s.feed_defaults?.districts?.[0] ?? null,
-          sort: s.feed_defaults?.sort ?? 'newest',
-        }));
-      } catch {
-        // keep defaults
-      }
-    })();
-  }, []);
+    if (!userId) { setPrefs(null); return; }
+    fetchMyPrefs().then(p => {
+      setPrefs(p);
+      setFilters(f => ({ ...f, district: p.feed_defaults?.districts?.[0] ?? null, sort: p.feed_defaults?.sort ?? 'newest' }));
+    }).catch(() => {});
+  }, [userId]);
 
-  const value = useMemo(() => ({ filters, setFilters, settings, reloadSettings }), [filters, settings, reloadSettings]);
+  const savePrefs = useCallback(async (patch: Partial<UserPrefs>) => {
+    if (!userId) return;
+    setPrefs(p => (p ? { ...p, ...patch } : p));
+    await saveMyPrefs(userId, patch);
+  }, [userId]);
+
+  const value = useMemo(() => ({ filters, setFilters, settings, reloadSettings, prefs, savePrefs }),
+    [filters, settings, reloadSettings, prefs, savePrefs]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

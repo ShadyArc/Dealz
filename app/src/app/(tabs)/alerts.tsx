@@ -5,7 +5,7 @@ import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stepper } from '../../components/Stepper';
 import { Button, Card, Chip, SectionTitle, Segmented, Txt } from '../../components/ui';
-import { fetchAlertVolume, fetchDistricts, type NotificationPrefs, saveSettings } from '../../lib/api';
+import { fetchAlertVolume, fetchDistricts, type NotificationPrefs } from '../../lib/api';
 import { rs } from '../../lib/format';
 import { type DeviceStatus, fetchDeviceStatus, registerPush, sendTestPush, usePushState } from '../../lib/push';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
@@ -13,21 +13,20 @@ import { color, font } from '../../theme';
 
 export default function AlertsScreen() {
   const insets = useSafeAreaInsets();
-  const { settings, reloadSettings } = useStore();
+  const { settings, prefs: account, savePrefs } = useStore();
   const tiers = useMemo(() => tiersDesc(settings?.deal_tiers ?? DEFAULT_DEAL_TIERS), [settings]);
-  const [prefs, setPrefs] = useState<NotificationPrefs>(settings?.notification_prefs ?? {});
+  const [prefs, setPrefs] = useState<NotificationPrefs>(account?.notification_prefs ?? {});
   const [districts, setDistricts] = useState<string[]>([]);
   const [allDistricts, setAllDistricts] = useState(false);
   const [volume, setVolume] = useState<number | null>(null);
 
-  useEffect(() => setPrefs(settings?.notification_prefs ?? {}), [settings]);
+  useEffect(() => setPrefs(account?.notification_prefs ?? {}), [account]);
   useEffect(() => { fetchDistricts().then(d => setDistricts(d.map(x => x.district))).catch(() => {}); }, []);
 
   const save = async (patch: NotificationPrefs) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
-    await saveSettings({ notification_prefs: next }).catch(() => {});
-    reloadSettings();
+    await savePrefs({ notification_prefs: next }).catch(() => {});
   };
 
   const minTier = prefs.minTier ?? tiers[tiers.length - 1]?.name;

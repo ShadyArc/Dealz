@@ -219,6 +219,23 @@ export async function fetchAlertVolume(tiers: string[], districts: string[], max
   return count ?? 0;
 }
 
+/** The signed-in account's own settings (alerts, feed defaults). */
+export interface UserPrefs {
+  notification_prefs: NotificationPrefs;
+  feed_defaults: { sort?: Sort; districts?: string[] };
+}
+
+export async function fetchMyPrefs() {
+  const { data, error } = await supabase.rpc('my_prefs');
+  if (error) throw new Error(error.message);
+  return data as UserPrefs;
+}
+
+export async function saveMyPrefs(userId: string, patch: Partial<UserPrefs>) {
+  const { error } = await supabase.from('user_prefs').update({ ...patch, updated_at: new Date().toISOString() }).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+}
+
 export async function fetchSettings() {
   const { data, error } = await supabase.from('app_settings').select('*').eq('id', 1).single();
   if (error) throw new Error(error.message);

@@ -3,7 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stepper } from '../../components/Stepper';
-import { Card, Chip, SectionTitle, Segmented, TierBadge, Txt } from '../../components/ui';
+import { Button, Card, Chip, SectionTitle, Segmented, TierBadge, Txt } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
+import { usePushState } from '../../lib/push';
+import { supabase } from '../../lib/supabase';
 import { type AppSettings, fetchDistricts, fetchHealth, type Health, saveSettings, type Tier } from '../../lib/api';
 import { ago, rs } from '../../lib/format';
 import { tiersDesc, useStore } from '../../lib/store';
@@ -13,7 +16,9 @@ const INTERVALS = [1, 2, 5, 10, 15, 30];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const { settings, reloadSettings, filters, setFilters } = useStore();
+  const { settings, reloadSettings, filters, setFilters, prefs, savePrefs } = useStore();
+  const { session, isAdmin, signOut } = useAuth();
+  const push = usePushState();
   const [s, setS] = useState<AppSettings | null>(settings);
   const [health, setHealth] = useState<Health | null>(null);
   const [districts, setDistricts] = useState<string[]>([]);
@@ -40,13 +45,19 @@ export default function SettingsScreen() {
     save({ [key]: s[key].map((t: Tier) => (t.name === name ? { ...t, ...patch } : t)) } as Partial<AppSettings>);
 
   const deal = tiersDesc(s.deal_tiers);
-  const defaultDistrict = s.feed_defaults?.districts?.[0] ?? null;
+  const defaultDistrict = prefs?.feed_defaults?.districts?.[0] ?? null;
+  const leave = async () => {
+    if (push.kind === 'ready') await supabase.rpc('device_sign_out', { p_token: push.token });
+    await signOut();
+  };
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}>
       <Txt style={styles.h1} accessibilityRole="header">Settings</Txt>
       {saving && <Txt style={styles.muted}>{saving}</Txt>}
 
+      {isAdmin ? (
+        <>
       <View style={styles.group}>
         <SectionTitle>Deal levels</SectionTitle>
         <Card style={{ gap: 4 }}>
@@ -141,17 +152,41 @@ export default function SettingsScreen() {
         </Card>
       </View>
 
+        </>
+      ) : (
+        <View style={styles.group}>
+          <SectionTitle>Deal levels</SectionTitle>
+          <Card style={{ gap: 6 }}>
+            {deal.map((t, i) => (
+              <View key={t.name} style={[styles.line, { minHeight: 36 }]}>
+                <TierBadge tier={t.name} rank={i} />
+                <Txt style={styles.k}>{t.minPct}% and {t.minRs ? rs(t.minRs) : 'any amount'} below market</Txt>
+              </View>
+            ))}
+            <Txt style={styles.small}>Set by the app for everyone. Your alert level is in the Alerts tab.</Txt>
+          </Card>
+        </View>
+      )}
+
       <View style={styles.group}>
         <SectionTitle>Default district</SectionTitle>
         <View style={styles.wrap}>
           {[null, ...districts].map(d => (
             <Chip key={d ?? 'all'} label={d ?? 'All of Sri Lanka'} active={defaultDistrict === d}
               onPress={() => {
-                save({ feed_defaults: { ...s.feed_defaults, districts: d ? [d] : [] } });
+                savePrefs({ feed_defaults: { ...prefs?.feed_defaults, districts: d ? [d] : [] } });
                 setFilters({ ...filters, district: d });
               }} />
           ))}
         </View>
+      </View>
+      <View style={styles.group}>
+        <SectionTitle>Account</SectionTitle>
+        <Card style={{ gap: 12 }}>
+          <Txt style={styles.label}>{session?.user.email ?? 'Signed in'}{isAdmin ? ' · admin' : ''}</Txt>
+          <Button label="Sign out" kind="secondary" onPress={leave} />
+          <Txt style={styles.small}>Signing out stops alerts on this phone.</Txt>
+        </Card>
       </View>
     </ScrollView>
   );

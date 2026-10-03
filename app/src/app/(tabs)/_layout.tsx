@@ -1,8 +1,10 @@
 import { Feather } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import type { IconName } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
 import { registerPush, useAlertTaps } from '../../lib/push';
 import { color, font } from '../../theme';
 
@@ -15,9 +17,13 @@ function TabIcon({ name, focused, tint }: { name: IconName; focused: boolean; ti
 }
 
 export default function TabsLayout() {
+  const { session, ready } = useAuth();
+  const userId = session?.user.id;
   useAlertTaps();
-  // Registers this phone for alerts (asks for permission the first time).
-  useEffect(() => { registerPush(true); }, []);
+  // Registers this phone for the signed-in account's alerts (asks for permission the first time).
+  useEffect(() => { if (userId) registerPush(true); }, [userId]);
+
+  if (ready && !session) return <Redirect href="/sign-in" />;
 
   return (
     <Tabs
