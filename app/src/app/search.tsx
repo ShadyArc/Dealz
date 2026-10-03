@@ -93,9 +93,9 @@ export default function SearchScreen() {
         onEndReached={() => { if (!loading && !done && ads.length) load(ads.length); }}
         onEndReachedThreshold={0.6}
         ListEmptyComponent={!hasWords
-          ? <Empty icon="search" title="Search all phone ads" body="Type a brand, model or storage. Results show how each price compares with the market." />
+          ? <Empty icon="search" title="Search all phone ads" body="Type a brand, model or storage. Each result shows how its price compares with the usual price." />
           : loading ? <View style={styles.center}><ActivityIndicator color={color.accent} /></View>
-          : error ? <Empty icon="wifi-off" title="Search failed" body={error} />
+          : error ? <Empty icon="wifi-off" title="Search failed" body="Check your connection and try again." />
           : <Empty icon="search" title="No ads found" body={dealsOnly ? 'Nothing below market right now. Try "All ads".' : 'Try fewer or different words.'} />}
         ListFooterComponent={ads.length && !done ? <View style={styles.center}><ActivityIndicator color={color.textFaint} /></View> : null}
       />

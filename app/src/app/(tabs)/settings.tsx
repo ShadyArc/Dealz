@@ -45,7 +45,7 @@ export default function SettingsScreen() {
       if (Object.keys(shared).length) { await saveSettings(shared); await reloadSettings(); }
       setSaving('Saved.');
     } catch (e) {
-      setSaving(`Couldn't save: ${(e as Error).message}`);
+      setSaving('Couldn’t save. Check your connection and try again.');
     }
   };
   const setTier = (key: 'deal_tiers' | 'damaged_tiers', name: string, patch: Partial<Tier>) =>
@@ -72,12 +72,12 @@ export default function SettingsScreen() {
             onChange={k => save({ price_basis: k as AppSettings['price_basis'] })} />
           <Txt style={[styles.small, { marginBottom: 8 }]}>
             {(s.price_basis ?? 'low') === 'low'
-              ? 'Lowest working: the average of the cheapest working phones of that model (the very cheapest 10% left out, they are mostly scams or hidden faults). Fewer deals, all of them really cheap.'
-              : 'Typical: the middle price private sellers ask. More deals, some only a little under the usual price.'}
+              ? 'Compares each ad with what the cheapest working phones of that model go for. Fewer deals, but every one is a real bargain.'
+              : 'Compares each ad with the usual asking price. More deals, some only a little cheaper than normal.'}
           </Txt>
           <Txt style={styles.small}>
-            A deal needs both: the % below market and the rupee saving. If an ad meets a level's % but not its rupees,
-            it gets the next level it fully meets (or none). Keeps small savings on cheap phones out.
+            An ad needs both to reach a level: the % off and the rupees off. That way a cheap phone that's only
+            a few hundred rupees off doesn't count as a deal.
           </Txt>
           {deal.map((t, i) => (
             <View key={t.name} style={styles.tierBlock}>
@@ -103,7 +103,7 @@ export default function SettingsScreen() {
       </View>
 
       {prefs && Object.keys(prefs.deal_settings ?? {}).length > 0 && (
-        <Button label="Reset levels to the app defaults" kind="secondary" onPress={() => savePrefs({ deal_settings: {} })} />
+        <Button label="Reset to the default levels" kind="secondary" onPress={() => savePrefs({ deal_settings: {} })} />
       )}
 
       <View style={styles.group}>
@@ -153,7 +153,7 @@ export default function SettingsScreen() {
               <Txt style={[styles.small, { flex: 1 }]}>
                 {health.scanning_paused ? 'Paused' : `Last check ${ago(health.last_poll_ok_at) || 'not yet'}`} · {health.new_ads_24h} new ads today
                 {health.failed_polls_24h ? ` · ${health.failed_polls_24h} failed checks` : ''}
-                {health.backfill_status === 'running' ? ' · full crawl running' : ''} · {health.ad_pages_queued} ad pages queued
+                {health.backfill_status === 'running' ? ' · full crawl running' : ''} · {health.ad_pages_queued} ads waiting to be read
               </Txt>
             </View>
           )}
@@ -198,9 +198,9 @@ export default function SettingsScreen() {
           {update && typeof update === 'object' && (
             <Txt style={styles.small}>
               {update.kind === 'reloading' ? 'Update downloaded. Restarting…'
-                : update.kind === 'new-version' ? `A new version is out. Update it in ArkStore, or download it from GitHub.`
+                : update.kind === 'new-version' ? 'A new version is out. Update it from ArkStore, or tap the button above.'
                 : update.kind === 'up-to-date' ? 'You have the latest version.'
-                : `Couldn't check: ${update.message}`}
+                : 'Couldn’t check for updates. Check your connection and try again.'}
             </Txt>
           )}
         </Card>

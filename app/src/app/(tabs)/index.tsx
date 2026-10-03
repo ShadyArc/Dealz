@@ -37,7 +37,7 @@ export default function DealsScreen() {
           <Txt style={styles.h1} accessibilityRole="header">Deals</Txt>
           <Txt style={styles.sub}>
             {counts.all != null ? `${counts.all} used phones below market` : 'Loading…'}
-            {lastCheck ? ` · checked ${ago(lastCheck)}` : ''}
+            {lastCheck ? ` · updated ${ago(lastCheck)}` : ''}
           </Txt>
         </View>
         <IconButton icon="search" label="Search phones" onPress={() => router.push('/search')} />

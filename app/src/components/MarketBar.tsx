@@ -18,8 +18,8 @@ export function MarketBar({ price, median, p25, p75, sellers }: { price: number;
       </View>
       <View style={styles.legend}>
         <View><Txt style={styles.k}>This ad</Txt><Txt style={[styles.v, { color: color.accent }]}>{rs(price)}</Txt></View>
-        <View style={{ alignItems: 'center' }}><Txt style={styles.k}>Middle half</Txt><Txt style={styles.v}>{rsShort(p25)} – {rsShort(p75)}</Txt></View>
-        <View style={{ alignItems: 'flex-end' }}><Txt style={styles.k}>Sellers</Txt><Txt style={styles.v}>{sellers}</Txt></View>
+        <View style={{ alignItems: 'center' }}><Txt style={styles.k}>Most ads</Txt><Txt style={styles.v}>{rsShort(p25)} – {rsShort(p75)}</Txt></View>
+        <View style={{ alignItems: 'flex-end' }}><Txt style={styles.k}>Ads compared</Txt><Txt style={styles.v}>{sellers}</Txt></View>
       </View>
     </View>
   );

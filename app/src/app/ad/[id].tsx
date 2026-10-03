@@ -30,7 +30,7 @@ export default function AdScreen() {
     fetchAd(id).then(setData).catch(e => setError(String(e.message ?? e)));
   }, [id]);
 
-  if (error) return <View style={[styles.fill, { paddingTop: insets.top + 60 }]}><Empty icon="wifi-off" title="Couldn't load this ad" body={error} /></View>;
+  if (error) return <View style={[styles.fill, { paddingTop: insets.top + 60 }]}><Empty icon="wifi-off" title="Couldn't load this ad" body="Check your connection and try again." /></View>;
   if (!data) return <View style={[styles.fill, styles.center]}><ActivityIndicator color={color.accent} /></View>;
 
   const { ad, market, history } = data;
@@ -88,7 +88,7 @@ export default function AdScreen() {
           {market && ad.price_lkr != null ? (
             <Card style={{ gap: 12 }}>
               <View style={styles.between}>
-                <Txt style={styles.cardTitle}>Market for a used {market.label}</Txt>
+                <Txt style={styles.cardTitle}>Usual price for a used {market.label}</Txt>
                 <Txt style={styles.cardValue}>{rs(market.median)}</Txt>
               </View>
               <MarketBar price={ad.price_lkr} median={market.median} p25={market.p25} p75={market.p75} sellers={market.sample_size} />
@@ -105,25 +105,24 @@ export default function AdScreen() {
                 </View>
               )}
               <Txt style={styles.small}>
-                What private sellers ask for this phone, used (shop prices count too, minus the usual shop markup for warranty).
-                Asking prices, not what phones actually sold for.
-                {ad.feed === 'damaged' ? ' This phone has a fault, so it is compared with working ones.' : ''}
+                Based on what people are asking for this phone right now. Shop prices are counted without their warranty markup.
+                {ad.feed === 'damaged' ? " This one has a fault, so it's compared with working ones." : ''}
               </Txt>
             </Card>
           ) : (
-            <Card><Txt style={styles.small}>Not enough ads for this exact phone yet to work out a market price.</Txt></Card>
+            <Card><Txt style={styles.small}>Not enough ads for this exact phone yet to tell its usual price.</Txt></Card>
           )}
 
           <Card style={{ gap: 10 }}>
-            <Txt style={styles.cardTitle}>Checks</Txt>
-            {!checked && <Check icon="clock" tint={color.textFaint} text="Description not checked yet. Only the title has been checked so far." />}
-            {checked && ad.llm_checked_at && <Check icon="cpu" tint={color.accent} text="Title and description read by AI" />}
+            <Txt style={styles.cardTitle}>What we checked</Txt>
+            {!checked && <Check icon="clock" tint={color.textFaint} text="Only the title has been checked so far. The full description is checked shortly." />}
+            {checked && ad.llm_checked_at && <Check icon="cpu" tint={color.accent} text="We read the whole ad for faults" />}
             {ad.defect_reasons.length > 0
               ? ad.defect_reasons.map(r => ad.feed === 'damaged'
-                ? <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Mentions: ${r}`} />
-                : <Check key={r} icon="alert-triangle" tint={color.warn} text={`Mentions: ${r} (small fault, kept in Deals)`} />)
+                ? <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Seller mentions: ${r}`} />
+                : <Check key={r} icon="alert-triangle" tint={color.warn} text={`Seller mentions: ${r} (small issue)`} />)
               : checked && <Check icon="check" tint={color.great}
-                  text={ad.llm_checked_at ? 'No faults, locks or copies mentioned' : 'No defect, lock or replica words in the title or description'} />}
+                  text={ad.llm_checked_at ? 'No faults, locks or fakes mentioned' : 'No faults, locks or fakes mentioned in the title'} />}
             {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={SOFT_NOTES[n] ?? n.charAt(0).toUpperCase() + n.slice(1)} />)}
             {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text="Listed as Brand New but priced like a used phone. Ask if it's really new." />}
             {ad.brand === 'google' && <Check icon="alert-triangle" tint={color.warn} text="Imported Pixels are often carrier-locked. Ask the seller before you go." />}

@@ -113,7 +113,7 @@ export default function AlertsScreen() {
           )}
         </View>
         <Txt style={styles.small}>
-          {chosen.length ? `Alerts only for ads in ${chosen.join(', ')}.` : 'Pick one or more districts to cut alerts down.'}
+          {chosen.length ? `Alerts only for ads in ${chosen.join(', ')}.` : 'Pick districts to only get alerts for ads near you.'}
           {volume != null && on ? ` About ${volume} a day with your settings.` : ''}
         </Txt>
       </View>
@@ -149,9 +149,9 @@ function PhoneStatus() {
     try {
       const r = await sendTestPush(token);
       setNote(r === 'sent' ? 'Test alert sent. It should arrive in a few seconds.'
-        : r === 'wait a minute' ? 'One test a minute. Try again shortly.' : 'This phone isn’t registered yet.');
+        : r === 'wait a minute' ? 'One test a minute. Try again shortly.' : 'Alerts aren’t set up on this phone yet. Tap Try again.');
     } catch (e) {
-      setNote(`Couldn't send: ${(e as Error).message}`);
+      setNote('Couldn’t send the test. Check your connection and try again.');
     }
   };
 
@@ -164,7 +164,7 @@ function PhoneStatus() {
       text = 'Checking notifications on this phone…';
       break;
     case 'unsupported':
-      text = 'This device can’t receive push alerts (emulator or web).';
+      text = 'This device can’t get notifications.';
       icon = 'bell-off'; tint = color.textFaint;
       break;
     case 'denied':
@@ -176,16 +176,16 @@ function PhoneStatus() {
       break;
     case 'error':
       text = /firebase/i.test(push.message)
-        ? 'This build can’t get a push token yet (Firebase isn’t set up in it). Alerts start working after the next app build.'
-        : `Couldn't turn on alerts: ${push.message}`;
+        ? 'Alerts aren’t available in this version of the app. Update the app to get them.'
+        : 'Couldn’t turn on alerts. Check your connection and try again.';
       icon = 'alert-triangle'; tint = color.warn;
       action = { label: 'Try again', onPress: () => registerPush(true) };
       break;
     case 'ready':
       if (status?.disabled || status?.last_error) {
-        text = `Expo reported a problem sending to this phone: ${status.last_error ?? 'device not registered'}.`;
+        text = 'Alerts couldn’t reach this phone recently. Tap below to set them up again.';
         icon = 'alert-triangle'; tint = color.warn;
-        action = { label: 'Register again', onPress: () => registerPush(true).then(() => setStatus(null)) };
+        action = { label: 'Set up alerts again', onPress: () => registerPush(true).then(() => setStatus(null)) };
       } else {
         text = `Alerts reach this phone.${status ? ` ${status.alerts_24h} in the last 24 hours.` : ''}`;
         action = { label: 'Send a test alert', onPress: test };

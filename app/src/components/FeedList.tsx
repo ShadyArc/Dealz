@@ -70,7 +70,7 @@ export function FeedList({ feed, filters, tier, showLocked, tierRank, header, em
       ListEmptyComponent={loading
         ? <View style={styles.center}><ActivityIndicator color={color.accent} /></View>
         : error
-          ? <Empty icon="wifi-off" title="Couldn't load ads" body={`${error}\nPull down to try again.`} />
+          ? <Empty icon="wifi-off" title="Couldn't load ads" body="Check your connection and pull down to try again." />
           : <Empty icon="search" title={emptyTitle} body={emptyBody} />}
       ListFooterComponent={ads.length && !done ? <View style={styles.center}><ActivityIndicator color={color.textFaint} /></View>
         : ads.length ? <Txt style={styles.end}>That's all for now</Txt> : null}
