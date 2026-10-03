@@ -22,10 +22,14 @@ test('phones use the ikman model list, storage from options or name', () => {
   assert.equal(key('APPLE IPHONE 18 PRO', 'Memory: 256GB, Color: Glacier, Warranty: 1 Year Apple Care warranty'), 'phone:apple/iphone-18-pro/256');
   assert.equal(key('Apple iPhone 18 Pro 256GB'), 'phone:apple/iphone-18-pro/256');
   assert.equal(key('iPhone 14 (128GB) Price in Sri Lanka', 'Colors: Red'), 'phone:apple/iphone-14/128');
-  assert.equal(key('XIAOMI REDMI NOTE 15 PRO PLUS', 'Memory: 256GB'), key('Xiaomi Redmi Note 15 Pro+ 8/256GB'));
+  assert.equal(key('XIAOMI REDMI NOTE 15 PRO PLUS', 'Memory: 256GB'), key('Xiaomi Redmi Note 15 Pro+ 256GB'));
   assert.equal(key('Samsung Galaxy Z Fold8 Ultra 256GB'), key('Samsung Galaxy Z Fold 8 Ultra 256GB'));
   assert.notEqual(key('Samsung Galaxy Z Fold 8 256GB'), key('Samsung Galaxy Z Fold 8 Ultra 256GB'));
   assert.equal(key('Apple iPhone 16 Pro'), null); // no storage: can't compare
+  // RAM, when a shop states it, separates variants
+  assert.notEqual(key('Samsung Galaxy A26 6GB RAM 128GB'), key('Samsung Galaxy A26 8GB RAM 128GB'));
+  assert.equal(key('Samsung Galaxy A26 8GB RAM 128GB'), key('Samsung Galaxy A26', 'Memory: 128GB, Ram: 8GB'));
+  assert.equal(shopRow(item('Samsung Galaxy A26 8/128GB'), tax).title, 'Samsung Galaxy A26 8/128GB');
 });
 
 test('other products: same model, different naming', () => {

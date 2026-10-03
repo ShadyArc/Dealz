@@ -155,10 +155,19 @@ const warrantyNote = (t: string): string | null => {
   return null;
 };
 
+const VALID_RAM = [2, 3, 4, 6, 8, 10, 12, 16, 18, 24];
+
+/** RAM in GB from the options ("Ram: 8GB") or the name ("8GB RAM", "8GB | 256GB", "8/256GB"). */
+export function ramOf(name: string, attrs: string): number | null {
+  const r = attrs.match(/\bram\s*:\s*(\d{1,2})\s*gb/i)?.[1] ?? name.match(/\b(\d{1,2})\s*gb\s*ram\b/i)?.[1]
+    ?? name.match(/\b(\d{1,2})\s*(?:gb)?\s*[|/+]\s*\d{2,4}\s*(?:gb|tb)\b/i)?.[1];
+  return r && VALID_RAM.includes(Number(r)) ? Number(r) : null;
+}
+
 export function shopNote(name: string, attrs: string): string | null {
   const t = `${name} ${attrs}`;
   const notes: string[] = [];
-  const ram = attrs.match(/\bram\s*:\s*(\d{1,2})\s*gb/i)?.[1] ?? name.match(/\b(\d{1,2})\s*gb\s*ram\b/i)?.[1] ?? name.match(/\b(\d{1,2})\s*gb\s*[|/+]\s*\d{2,4}\s*gb\b/i)?.[1];
+  const ram = ramOf(name, attrs);
   if (ram) notes.push(`${ram}GB RAM`);
   if (/\be-?sim\b/i.test(t) && !/physical/i.test(t)) notes.push('eSIM');
   else if (/dual[- ]?sim/i.test(t)) notes.push('Dual SIM');
@@ -186,10 +195,12 @@ export function shopRow(item: RawShopItem, tax: Taxonomy): ShopRow {
   if (cat === 'phone') {
     const id = tax.identifyTitle(phoneName(item.name));
     if (!id.brand || !id.model || !storage || !id.modelSource) return { ...base, brand: id.brand };
+    // same model + storage with different RAM are different products (and prices)
+    const ram = ramOf(item.name, item.attrs);
     return {
       ...base, brand: id.brand, storage_gb: storage,
-      title: `${id.brandLabel} ${id.modelLabel} ${storage >= 1024 ? `${storage / 1024}TB` : `${storage}GB`}`,
-      key: `phone:${id.brand}/${id.model}/${storage}`,
+      title: `${id.brandLabel} ${id.modelLabel} ${ram ? `${ram}/` : ''}${storage >= 1024 ? `${storage / 1024}TB` : `${storage}GB`}`,
+      key: `phone:${id.brand}/${id.model}/${storage}${ram ? `/${ram}r` : ''}`,
     };
   }
 
@@ -202,7 +213,7 @@ export function shopRow(item: RawShopItem, tax: Taxonomy): ShopRow {
   return {
     ...base, brand, storage_gb: needsStorage ? storage : null,
     title: needsStorage && storage && !/\d\s?(gb|tb)/i.test(label) ? `${label} ${storage >= 1024 ? `${storage / 1024}TB` : `${storage}GB`}` : label,
-    key: `${cat}:${brand}/${words.join('-')}${needsStorage ? `/${storage}` : ''}`,
+    key: `${cat}:${brand}/${words.join('-')}${needsStorage ? `/${storage}` : ''}${cat === 'tablet' && ramOf(item.name, item.attrs) ? `/${ramOf(item.name, item.attrs)}r` : ''}`,
   };
 }
 

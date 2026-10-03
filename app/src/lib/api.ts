@@ -343,8 +343,11 @@ export async function fetchShopProduct(key: string) {
 /** Brand-new price of the same phone in shops, for a used ad (same ikman model + storage). */
 export async function fetchNewPrice(brand: string | null, model: string | null, storage: number | null) {
   if (!brand || !model || !storage) return null;
-  const { data } = await supabase.from('shop_catalog').select('*').eq('key', `phone:${brand}/${model}/${storage}`).gt('shops_in_stock', 0).maybeSingle();
-  return (data as CatalogItem | null) ?? null;
+  // shops that state RAM have their own key per RAM size ("…/256/8r"): take the cheapest of them all
+  const k = `phone:${brand}/${model}/${storage}`;
+  const { data } = await supabase.from('shop_catalog').select('*').or(`key.eq.${k},key.like.${k}/%`)
+    .gt('shops_in_stock', 0).order('min_price').limit(1);
+  return ((data ?? [])[0] as CatalogItem | undefined) ?? null;
 }
 
 export interface ShopStatus { id: string; name: string; enabled: boolean; last_read_at: string | null; last_error: string | null; item_count: number; compared_count: number; cursor: string | null }
