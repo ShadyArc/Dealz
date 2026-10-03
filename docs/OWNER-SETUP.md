@@ -10,8 +10,8 @@ Claude already did everything that didn't need your accounts. The rest needs you
 - [x] Expo app skeleton (`app/`), `eas.json` with an APK `preview` profile, and an **"EAS build"** GitHub workflow, so APKs are built in the cloud from your phone.
 - [x] Claude's network access: nothing to change. ikman, Supabase, npm and GitHub all work from this environment.
 
-## 0. Make the GitHub repo private (1 min, recommended)
-ShadyArc/Dealz is currently **public**. Plan §11 says to keep ikman data private, and Firebase config will live here. Go to GitHub → repo → **Settings → General → Danger zone → Change visibility → Private**. Test fixtures were already stripped of descriptions and shop names in case it stays public.
+## 0. Make the GitHub repo private (1 min, required)
+ShadyArc/Dealz must be **private**: test fixtures include real ad descriptions and shop names, and Firebase config will live here. Go to GitHub → repo → **Settings → General → Danger zone → Change visibility → Private**. Claude can't do this step; the GitHub proxy blocks settings changes.
 
 ## 1. Expo token → GitHub secret (≈5 min, works on a phone)
 1. Sign up or log in at https://expo.dev.

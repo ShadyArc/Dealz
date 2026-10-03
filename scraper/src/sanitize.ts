@@ -6,7 +6,6 @@ export function sanitizeAdData(d: any): any {
   if (ad) {
     delete ad.contactCard;
     delete ad.account;
-    delete ad.shop;
     if (ad.location) ad.location = stripGeo(ad.location);
   }
   return { adDetail: { type: d?.adDetail?.type, data: { ad } } };
