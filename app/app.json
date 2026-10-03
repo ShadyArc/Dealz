@@ -29,6 +29,12 @@
         "projectId": "5af129af-ddd1-4fd4-9063-0a789226bf5d"
       }
     },
-    "owner": "shadyarc"
+    "owner": "shadyarc",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5af129af-ddd1-4fd4-9063-0a789226bf5d"
+    }
   }
 }
