@@ -291,3 +291,65 @@ export async function fetchSellerContact(id: string): Promise<SellerContact> {
   }
   return { kind: 'ok', numbers: (data as { numbers?: { number: string; verified: boolean }[] })?.numbers ?? [] };
 }
+
+// ---- Shops tab: brand-new prices from shop websites ----------------------------------------
+
+export type ShopCategory = 'phone' | 'tablet' | 'watch' | 'audio' | 'camera' | 'laptop' | 'gaming';
+
+export interface CatalogItem {
+  key: string; category: ShopCategory; brand: string | null; title: string; image: string | null; storage_gb: number | null;
+  min_price: number | null; max_price: number | null; cheapest_shop: string | null; shops_in_stock: number; shops: number;
+}
+
+export interface ShopOffer {
+  key: string; shop_id: string; shop_name: string; website: string; phone: string | null; whatsapp: string | null;
+  price_lkr: number; in_stock: boolean; url: string; note: string | null; title: string | null; image: string | null;
+  price_changed_at: string; seen_at: string;
+}
+
+/** Products in a category, cheapest first. multiOnly: only ones at least two shops have in stock. */
+export async function fetchCatalog(category: ShopCategory, q: string, multiOnly: boolean, sort: 'cheapest' | 'gap' | 'shops') {
+  let query = supabase.from('shop_catalog').select('*').eq('category', category).gt('shops_in_stock', multiOnly ? 1 : 0);
+  for (const w of q.trim().split(/\s+/).filter(Boolean).slice(0, 5)) query = query.ilike('title', `%${w.replace(/[%_,()]/g, '')}%`);
+  query = sort === 'shops' ? query.order('shops_in_stock', { ascending: false }).order('min_price')
+    : query.order('min_price', { ascending: true });
+  const { data, error } = await query.limit(400);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as CatalogItem[];
+  // biggest difference between shops first
+  if (sort === 'gap') rows.sort((a, b) => gap(b) - gap(a));
+  return rows;
+}
+const gap = (c: CatalogItem) => (c.min_price && c.max_price ? (c.max_price - c.min_price) / c.min_price : 0);
+
+/** How many comparable products each category has (categories with too few are hidden). */
+export async function fetchCategoryCounts() {
+  const { data, error } = await supabase.from('shop_catalog').select('category').gt('shops_in_stock', 1);
+  if (error) throw new Error(error.message);
+  const out: Partial<Record<ShopCategory, number>> = {};
+  for (const r of (data ?? []) as { category: ShopCategory }[]) out[r.category] = (out[r.category] ?? 0) + 1;
+  return out;
+}
+
+export async function fetchShopProduct(key: string) {
+  const [{ data: item, error }, { data: offers }] = await Promise.all([
+    supabase.from('shop_catalog').select('*').eq('key', key).maybeSingle(),
+    supabase.from('shop_offers').select('*').eq('key', key).order('in_stock', { ascending: false }).order('price_lkr'),
+  ]);
+  if (error) throw new Error(error.message);
+  return { item: item as CatalogItem | null, offers: (offers ?? []) as ShopOffer[] };
+}
+
+/** Brand-new price of the same phone in shops, for a used ad (same ikman model + storage). */
+export async function fetchNewPrice(brand: string | null, model: string | null, storage: number | null) {
+  if (!brand || !model || !storage) return null;
+  const { data } = await supabase.from('shop_catalog').select('*').eq('key', `phone:${brand}/${model}/${storage}`).gt('shops_in_stock', 0).maybeSingle();
+  return (data as CatalogItem | null) ?? null;
+}
+
+export interface ShopStatus { id: string; name: string; enabled: boolean; last_read_at: string | null; last_error: string | null; item_count: number; compared_count: number; cursor: string | null }
+export async function fetchShopStatus() {
+  const { data, error } = await supabase.from('shops').select('id,name,enabled,last_read_at,last_error,item_count,compared_count,cursor').order('name');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ShopStatus[];
+}

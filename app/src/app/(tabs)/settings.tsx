@@ -8,7 +8,7 @@ import { useAuth } from '../../lib/auth';
 import { usePushState } from '../../lib/push';
 import { supabase } from '../../lib/supabase';
 import { appVersion, checkForUpdates, type UpdateResult } from '../../lib/updates';
-import { type AppSettings, fetchDistricts, fetchHealth, type Health, saveSettings, type Tier } from '../../lib/api';
+import { type AppSettings, fetchDistricts, fetchHealth, fetchShopStatus, type Health, saveSettings, type ShopStatus, type Tier } from '../../lib/api';
 import { ago, rs } from '../../lib/format';
 import { tiersDesc, useStore } from '../../lib/store';
 import { color, font } from '../../theme';
@@ -23,13 +23,18 @@ export default function SettingsScreen() {
   const push = usePushState();
   const [s, setS] = useState<AppSettings | null>(settings);
   const [health, setHealth] = useState<Health | null>(null);
+  const [shops, setShops] = useState<ShopStatus[] | null>(null);
   const [districts, setDistricts] = useState<string[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
   const [update, setUpdate] = useState<UpdateResult | 'checking' | null>(null);
 
   useEffect(() => setS(settings), [settings]);
   useEffect(() => { fetchDistricts().then(d => setDistricts(d.slice(0, 8).map(x => x.district))).catch(() => {}); }, []);
-  useFocusEffect(useCallback(() => { fetchHealth().then(setHealth).catch(() => {}); reloadSettings(); }, [reloadSettings]));
+  useFocusEffect(useCallback(() => {
+    fetchHealth().then(setHealth).catch(() => {});
+    if (isAdmin) fetchShopStatus().then(setShops).catch(() => {});
+    reloadSettings();
+  }, [reloadSettings, isAdmin]));
 
   if (!s) return <View style={[styles.fill, { paddingTop: insets.top + 24 }]}><Txt style={styles.muted}>Loading settings…</Txt></View>;
 
@@ -177,6 +182,23 @@ export default function SettingsScreen() {
         </Card>
       </View>
 
+      <View style={styles.group}>
+        <SectionTitle>Shop prices</SectionTitle>
+        <Card style={{ gap: 10 }}>
+          {(shops ?? []).map(sh => (
+            <View key={sh.id} style={styles.status}>
+              <View style={[styles.dotStatus, { backgroundColor: sh.last_error ? color.damaged : sh.cursor ? color.warn : sh.last_read_at ? color.great : color.textFaint }]} />
+              <Txt style={[styles.small, { flex: 1 }]} numberOfLines={2}>
+                <Txt style={[styles.small, { color: color.text, fontFamily: font.bold }]}>{sh.name}</Txt>
+                {' · '}{sh.cursor ? 'reading now' : sh.last_read_at ? `read ${ago(sh.last_read_at)}` : 'not read yet'}
+                {sh.item_count ? ` · ${sh.item_count} items, ${sh.compared_count} matched` : ''}
+                {sh.last_error ? ` · ${sh.last_error}` : ''}
+              </Txt>
+            </View>
+          ))}
+          <Txt style={styles.small}>Each shop’s website is read once a day, following its robots.txt rules.</Txt>
+        </Card>
+      </View>
         </>
       )}
 

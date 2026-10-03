@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Linking, Pressable, ScrollView, Share, Sty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MarketBar } from '../../components/MarketBar';
 import { Button, Card, Empty, TierBadge, Txt } from '../../components/ui';
-import { type AdDetail, fetchAd, fetchSellerContact, type Market, type SellerContact } from '../../lib/api';
+import { type AdDetail, type CatalogItem, fetchAd, fetchNewPrice, fetchSellerContact, type Market, type SellerContact } from '../../lib/api';
 import { ago, cleanTitle, humanize, phoneDisplay, phoneIntl, photoUrl, rs, rsGap } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
 import { color, font, radius } from '../../theme';
@@ -26,8 +26,12 @@ export default function AdScreen() {
   const [error, setError] = useState<string | null>(null);
   const [photo, setPhoto] = useState(0);
 
+  const [newPrice, setNewPrice] = useState<CatalogItem | null>(null);
   useEffect(() => {
-    fetchAd(id).then(setData).catch(e => setError(String(e.message ?? e)));
+    fetchAd(id).then(d => {
+      setData(d);
+      fetchNewPrice(d.ad.brand, d.ad.model, d.ad.storage_gb).then(setNewPrice).catch(() => {});
+    }).catch(e => setError(String(e.message ?? e)));
   }, [id]);
 
   if (error) return <View style={[styles.fill, { paddingTop: insets.top + 60 }]}><Empty icon="wifi-off" title="Couldn't load this ad" body="Check your connection and try again." /></View>;
@@ -87,6 +91,19 @@ export default function AdScreen() {
               {[place, ad.shop_name ? `${ad.shop_name} (shop)` : 'Private seller', ad.posted_at ? `posted ${ago(ad.posted_at)}` : `seen ${ago(ad.first_seen_at)}`].filter(Boolean).join(' · ')}
             </Txt>
           </View>
+
+          {newPrice?.min_price != null && (
+            <Pressable onPress={() => router.push({ pathname: '/shop/[key]', params: { key: newPrice.key } })} accessibilityRole="button"
+              style={({ pressed }) => [styles.newPrice, pressed && { opacity: 0.8 }]}>
+              <Feather name="shopping-bag" size={18} color={color.accent} />
+              <View style={{ flex: 1 }}>
+                <Txt style={styles.newPriceText}>Brand new in shops: from {rs(newPrice.min_price)}</Txt>
+                <Txt style={styles.small}>at {newPrice.cheapest_shop} · {newPrice.shops_in_stock} shop{newPrice.shops_in_stock === 1 ? '' : 's'}
+                  {ad.price_lkr && newPrice.min_price > ad.price_lkr ? ` · this one is ${rs(newPrice.min_price - ad.price_lkr)} less` : ''}</Txt>
+              </View>
+              <Feather name="chevron-right" size={18} color={color.textFaint} />
+            </Pressable>
+          )}
 
           {market && ad.price_lkr != null ? (
             <Card style={{ gap: 12 }}>
@@ -245,6 +262,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 13, fontFamily: font.bold, color: color.textMuted, flexShrink: 1 },
   cardValue: { fontSize: 24, fontFamily: font.heavy, letterSpacing: -0.4 },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
+  newPrice: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.accentLine },
+  newPriceText: { fontSize: 14, fontFamily: font.bold },
   contactRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   phone: { fontSize: 20, fontFamily: font.heavy, letterSpacing: 0.3 },
   contactBtn: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },

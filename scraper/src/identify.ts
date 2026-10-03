@@ -145,9 +145,16 @@ export function titleModelLabel(title: string, brandLabel: string, maxWords = 3)
     .replace(/\s+/g, ' ')
     .trim();
   // keep at most the first 3 words: "Zero 30", "Xperia 10 V", "Redmi Note 15 Pro"
-  const words = rough.split(' ').filter(Boolean).slice(0, maxWords);
+  const all = rough.split(' ').filter(Boolean);
+  let n = Math.min(maxWords, all.length);
+  // ...but never cut a model before its number or edition: "Galaxy Z Fold 8 Ultra", "Redmi Note 15 Pro"
+  if (n < all.length && !all.slice(0, n).some(w => /\d/.test(w)) && /^\d{1,3}[a-z]?$/i.test(all[n])) n++;
+  while (n < all.length && n < maxWords + 2 && /\d/.test(all[n - 1] + (all[n - 2] ?? '')) && EDITION.test(all[n])) n++;
+  const words = all.slice(0, n);
   return words.length ? words.join(' ') : null;
 }
+
+const EDITION = /^(pro|max|plus|ultra|fe|lite|mini|neo|edge|\+)$/i;
 
 function slugify(s: string): string {
   return s.toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
