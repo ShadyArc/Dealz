@@ -92,8 +92,15 @@ export default function AdScreen() {
                 <Txt style={styles.cardValue}>{rs(market.median)}</Txt>
               </View>
               <MarketBar price={ad.price_lkr} median={market.median} p25={market.p25} p75={market.p75} sellers={market.sample_size} />
+              {market.shop_median != null && (
+                <View style={styles.between}>
+                  <Txt style={styles.small}>Shops usually ask</Txt>
+                  <Txt style={[styles.small, { fontFamily: font.bold, color: color.textSoft }]}>{rs(market.shop_median)}</Txt>
+                </View>
+              )}
               <Txt style={styles.small}>
-                Based on other sellers' asking prices for the same phone, used. Asking prices, not what phones actually sold for.
+                What private sellers ask for this phone, used (shop prices count too, minus the usual shop markup for warranty).
+                Asking prices, not what phones actually sold for.
                 {ad.feed === 'damaged' ? ' This phone has a fault, so it is compared with working ones.' : ''}
               </Txt>
             </Card>

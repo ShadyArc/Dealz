@@ -145,7 +145,8 @@ export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
   status: 'active' | 'removed';
 }
 
-export interface Market { median: number; p25: number; p75: number; sample_size: number; label: string }
+/** median = what private sellers ask (shop prices scaled down by the shop markup); shop_median = what shops ask */
+export interface Market { median: number; p25: number; p75: number; sample_size: number; shop_median: number | null; label: string }
 
 export async function fetchAd(id: string) {
   const { data: ad, error } = await supabase.from('listings')
@@ -155,14 +156,14 @@ export async function fetchAd(id: string) {
     .eq('id', id).single();
   if (error) throw new Error(error.message);
   const [{ data: m }, { data: history }] = await Promise.all([
-    supabase.from('listing_market').select('market_product_id,median,p25,p75,sample_size').eq('listing_id', id).maybeSingle(),
+    supabase.from('listing_market').select('market_product_id,median,p25,p75,sample_size,shop_median').eq('listing_id', id).maybeSingle(),
     supabase.from('price_history').select('seen_at,price_lkr').eq('listing_id', id).order('seen_at'),
   ]);
   let market: Market | null = null;
   if (m) {
     const { data: p } = await supabase.from('products').select('brand_label,model_label,storage_gb').eq('id', m.market_product_id).single();
     market = {
-      median: m.median, p25: m.p25, p75: m.p75, sample_size: m.sample_size,
+      median: m.median, p25: m.p25, p75: m.p75, sample_size: m.sample_size, shop_median: m.shop_median ?? null,
       label: p ? `${p.brand_label ?? ''} ${p.model_label ?? ''} ${p.storage_gb}GB`.trim() : '',
     };
   }
