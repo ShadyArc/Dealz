@@ -6,8 +6,8 @@ import { ActivityIndicator, FlatList, Linking, Pressable, ScrollView, Share, Sty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MarketBar } from '../../components/MarketBar';
 import { Button, Card, Empty, TierBadge, Txt } from '../../components/ui';
-import { type AdDetail, fetchAd, type Market } from '../../lib/api';
-import { ago, cleanTitle, humanize, photoUrl, rs, rsGap } from '../../lib/format';
+import { type AdDetail, fetchAd, fetchSellerContact, type Market, type SellerContact } from '../../lib/api';
+import { ago, cleanTitle, humanize, phoneDisplay, phoneIntl, photoUrl, rs, rsGap } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
 import { color, font, radius } from '../../theme';
 
@@ -84,6 +84,8 @@ export default function AdScreen() {
               {[place, ad.shop_name ? `${ad.shop_name} (shop)` : 'Private seller', ad.posted_at ? `posted ${ago(ad.posted_at)}` : `seen ${ago(ad.first_seen_at)}`].filter(Boolean).join(' · ')}
             </Txt>
           </View>
+
+          {ad.status !== 'removed' && <SellerNumbers id={ad.id} url={ad.url} />}
 
           {market && ad.price_lkr != null ? (
             <Card style={{ gap: 12 }}>
@@ -164,6 +166,59 @@ export default function AdScreen() {
   );
 }
 
+/** "Show number": read live from ikman when tapped, never stored. */
+function SellerNumbers({ id, url }: { id: string; url: string }) {
+  const [state, setState] = useState<SellerContact | 'idle' | 'loading'>('idle');
+  const load = async () => { setState('loading'); setState(await fetchSellerContact(id)); };
+
+  if (state === 'idle' || state === 'loading') {
+    return (
+      <Pressable onPress={load} disabled={state === 'loading'} accessibilityRole="button" accessibilityLabel="Show the seller's phone number"
+        style={({ pressed }) => [styles.contact, styles.contactRow, pressed && { opacity: 0.8 }]}>
+        <View style={styles.contactIcon}><Feather name="phone" size={18} color={color.accent} /></View>
+        <View style={{ flex: 1 }}>
+          <Txt style={styles.contactTitle}>Show seller's number</Txt>
+          <Txt style={styles.small}>Fetched from ikman when you tap</Txt>
+        </View>
+        {state === 'loading' ? <ActivityIndicator color={color.accent} /> : <Feather name="chevron-right" size={18} color={color.textFaint} />}
+      </Pressable>
+    );
+  }
+  if (state.kind !== 'ok' || !state.numbers.length) {
+    const text = state.kind === 'gone' ? 'This ad was just taken down on ikman, so it may be sold.'
+      : state.kind === 'limit' ? 'You’ve looked up a lot of numbers. Try again in a while, or open the ad on ikman.'
+      : state.kind === 'ok' ? 'The seller didn’t list a number. You can chat with them on ikman.'
+      : 'Couldn’t get the number. Check your connection, or open the ad on ikman.';
+    return (
+      <View style={[styles.contact, { gap: 10 }]}>
+        <Txt style={styles.small}>{text}</Txt>
+        {state.kind === 'error' && <Button label="Try again" kind="secondary" onPress={load} />}
+        {state.kind !== 'error' && <Button label="Open on ikman" kind="secondary" icon="external-link" onPress={() => Linking.openURL(url)} />}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.contact, { gap: 12 }]}>
+      {state.numbers.map(n => (
+        <View key={n.number} style={styles.contactRow}>
+          <View style={{ flex: 1 }}>
+            <Txt style={styles.phone} selectable>{phoneDisplay(n.number)}</Txt>
+            {n.verified && <Txt style={styles.small}>Verified by ikman</Txt>}
+          </View>
+          <Pressable onPress={() => Linking.openURL(`https://wa.me/${phoneIntl(n.number)}`)} accessibilityRole="button"
+            accessibilityLabel={`WhatsApp ${phoneDisplay(n.number)}`} style={styles.contactBtn}>
+            <Feather name="message-circle" size={18} color={color.text} />
+          </Pressable>
+          <Pressable onPress={() => Linking.openURL(`tel:${n.number}`)} accessibilityRole="button"
+            accessibilityLabel={`Call ${phoneDisplay(n.number)}`} style={[styles.contactBtn, styles.callBtn]}>
+            <Feather name="phone" size={18} color={color.onAccent} />
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function RoundButton({ icon, label, onPress }: { icon: 'chevron-left' | 'share'; label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.round} hitSlop={6}>
@@ -198,6 +253,13 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 13, fontFamily: font.bold, color: color.textMuted, flexShrink: 1 },
   cardValue: { fontSize: 24, fontFamily: font.heavy, letterSpacing: -0.4 },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
+  contact: { padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  contactIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  contactTitle: { fontSize: 15, fontFamily: font.bold },
+  phone: { fontSize: 20, fontFamily: font.heavy, letterSpacing: 0.3 },
+  contactBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  callBtn: { backgroundColor: color.accent, borderColor: color.accent },
   check: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   checkText: { flex: 1, fontSize: 14, lineHeight: 20 },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, gap: 12 },

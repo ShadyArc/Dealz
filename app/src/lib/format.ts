@@ -62,3 +62,15 @@ export function cleanTitle(title: string): string {
     .replace(/(\D)\s+GB\b/gi, '$1') // "iPhone 11 GB" when the seller left storage blank
     .trim();
 }
+
+/** "0771234567" -> "077 123 4567" */
+export function phoneDisplay(n: string): string {
+  const m = n.match(/^(0\d{2})(\d{3})(\d{4})$/);
+  return m ? `${m[1]} ${m[2]} ${m[3]}` : n;
+}
+
+/** Sri Lankan number in international form for WhatsApp links: "0771234567" -> "94771234567" */
+export function phoneIntl(n: string): string {
+  const d = n.replace(/\D/g, '');
+  return d.startsWith('0') ? `94${d.slice(1)}` : d;
+}

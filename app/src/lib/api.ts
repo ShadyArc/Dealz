@@ -277,3 +277,17 @@ export async function fetchHealth() {
   if (error) throw new Error(error.message);
   return data as Health;
 }
+
+export type SellerContact =
+  | { kind: 'ok'; numbers: { number: string; verified: boolean }[] }
+  | { kind: 'gone' | 'limit' | 'error' };
+
+/** Seller's numbers, read live from the ikman ad by the seller-contact function; never stored. */
+export async function fetchSellerContact(id: string): Promise<SellerContact> {
+  const { data, error } = await supabase.functions.invoke('seller-contact', { body: { id } });
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status;
+    return { kind: status === 410 ? 'gone' : status === 429 ? 'limit' : 'error' };
+  }
+  return { kind: 'ok', numbers: (data as { numbers?: { number: string; verified: boolean }[] })?.numbers ?? [] };
+}
