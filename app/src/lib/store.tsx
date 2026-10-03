@@ -5,8 +5,10 @@ import { useAuth } from './auth';
 interface Store {
   filters: FeedFilters;
   setFilters: (f: FeedFilters) => void;
-  /** app-wide: deal levels, scanning (admin edits them) */
+  /** app-wide settings with this account's own deal levels on top (what the screens use) */
   settings: AppSettings | null;
+  /** app-wide only: scanning, AI, market (admin edits them) */
+  appSettings: AppSettings | null;
   reloadSettings: () => Promise<void>;
   /** this account's own alert settings and feed defaults */
   prefs: UserPrefs | null;
@@ -48,8 +50,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await saveMyPrefs(userId, patch);
   }, [userId]);
 
-  const value = useMemo(() => ({ filters, setFilters, settings, reloadSettings, prefs, savePrefs }),
-    [filters, settings, reloadSettings, prefs, savePrefs]);
+  const merged = useMemo(() => (settings ? { ...settings, ...(prefs?.deal_settings ?? {}) } as AppSettings : null), [settings, prefs]);
+  const value = useMemo(() => ({ filters, setFilters, settings: merged, appSettings: settings, reloadSettings, prefs, savePrefs }),
+    [filters, merged, settings, reloadSettings, prefs, savePrefs]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

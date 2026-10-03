@@ -1,0 +1,61 @@
+# Android release for ArkStore: push a tag like v1.4.0 (matching app/app.json "version") and this
+# builds the APK on EAS (production profile), then publishes a GitHub release with it attached.
+# ArkStore picks up new releases within ~30 minutes and offers them as an update.
+# Needs the repository secret EXPO_TOKEN (expo.dev → Account settings → Access tokens).
+name: Release APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.4.0 (must exist)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+
+      - name: Tag matches the app version
+        run: |
+          v=$(node -p "require('./app.json').expo.version")
+          [ "v$v" = "$TAG" ] || { echo "Tag $TAG but app.json version is $v"; exit 1; }
+
+      - name: Build the APK on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx -y eas-cli@latest build --platform android --profile production --non-interactive --wait --json > build.json
+
+      - name: Download it
+        run: |
+          url=$(node -p "JSON.parse(require('fs').readFileSync('build.json', 'utf8'))[0].artifacts.buildUrl")
+          curl -sSfL "$url" -o "Dealz-$TAG.apk"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="../release-notes/$TAG.md"
+          if [ -f "$notes" ]; then n=(--notes-file "$notes"); else n=(--generate-notes); fi
+          gh release create "$TAG" "Dealz-$TAG.apk" --title "Dealz $TAG" "${n[@]}"

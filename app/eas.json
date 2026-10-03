@@ -22,7 +22,12 @@
     },
     "production": {
       "channel": "production",
-      "autoIncrement": true
+      "environment": "production",
+      "autoIncrement": true,
+      "distribution": "store",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {

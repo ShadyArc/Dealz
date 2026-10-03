@@ -1,18 +1,20 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stepper } from '../../components/Stepper';
 import { Button, Card, Chip, SectionTitle, Segmented, TierBadge, Txt } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import { usePushState } from '../../lib/push';
 import { supabase } from '../../lib/supabase';
+import { appVersion, checkForUpdates, type UpdateResult } from '../../lib/updates';
 import { type AppSettings, fetchDistricts, fetchHealth, type Health, saveSettings, type Tier } from '../../lib/api';
 import { ago, rs } from '../../lib/format';
 import { tiersDesc, useStore } from '../../lib/store';
 import { color, font } from '../../theme';
 
 const INTERVALS = [1, 2, 5, 10, 15, 30];
+const DEAL_KEYS = ['deal_tiers', 'suspicious_cutoff_pct', 'damaged_tiers', 'damaged_min_severity', 'show_locked'];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -23,6 +25,7 @@ export default function SettingsScreen() {
   const [health, setHealth] = useState<Health | null>(null);
   const [districts, setDistricts] = useState<string[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateResult | 'checking' | null>(null);
 
   useEffect(() => setS(settings), [settings]);
   useEffect(() => { fetchDistricts().then(d => setDistricts(d.slice(0, 8).map(x => x.district))).catch(() => {}); }, []);
@@ -30,13 +33,17 @@ export default function SettingsScreen() {
 
   if (!s) return <View style={[styles.fill, { paddingTop: insets.top + 24 }]}><Txt style={styles.muted}>Loading settings…</Txt></View>;
 
+  // Deal and damaged levels are this account's own; scanning, AI and market are app-wide (admin).
   const save = async (patch: Partial<AppSettings>) => {
     setS({ ...s, ...patch });
     setSaving('Saving…');
     try {
-      await saveSettings(patch);
-      await reloadSettings();
-      setSaving('Saved. Feeds update on the next check.');
+      const mine: Partial<AppSettings> = {};
+      const shared: Partial<AppSettings> = {};
+      for (const [k, v] of Object.entries(patch)) (DEAL_KEYS.includes(k) ? mine : shared)[k as keyof AppSettings] = v as never;
+      if (Object.keys(mine).length) await savePrefs({ deal_settings: { ...prefs?.deal_settings, ...mine } });
+      if (Object.keys(shared).length) { await saveSettings(shared); await reloadSettings(); }
+      setSaving('Saved.');
     } catch (e) {
       setSaving(`Couldn't save: ${(e as Error).message}`);
     }
@@ -56,8 +63,6 @@ export default function SettingsScreen() {
       <Txt style={styles.h1} accessibilityRole="header">Settings</Txt>
       {saving && <Txt style={styles.muted}>{saving}</Txt>}
 
-      {isAdmin ? (
-        <>
       <View style={styles.group}>
         <SectionTitle>Deal levels</SectionTitle>
         <Card style={{ gap: 4 }}>
@@ -88,6 +93,10 @@ export default function SettingsScreen() {
         </Card>
       </View>
 
+      {prefs && Object.keys(prefs.deal_settings ?? {}).length > 0 && (
+        <Button label="Reset levels to the app defaults" kind="secondary" onPress={() => savePrefs({ deal_settings: {} })} />
+      )}
+
       <View style={styles.group}>
         <SectionTitle>Damaged levels</SectionTitle>
         <Card style={{ gap: 4 }}>
@@ -115,6 +124,8 @@ export default function SettingsScreen() {
         </Card>
       </View>
 
+      {isAdmin && (
+        <>
       <View style={styles.group}>
         <SectionTitle>Scanning</SectionTitle>
         <Card style={{ gap: 12 }}>
@@ -153,19 +164,6 @@ export default function SettingsScreen() {
       </View>
 
         </>
-      ) : (
-        <View style={styles.group}>
-          <SectionTitle>Deal levels</SectionTitle>
-          <Card style={{ gap: 6 }}>
-            {deal.map((t, i) => (
-              <View key={t.name} style={[styles.line, { minHeight: 36 }]}>
-                <TierBadge tier={t.name} rank={i} />
-                <Txt style={styles.k}>{t.minPct}% and {t.minRs ? rs(t.minRs) : 'any amount'} below market</Txt>
-              </View>
-            ))}
-            <Txt style={styles.small}>Set by the app for everyone. Your alert level is in the Alerts tab.</Txt>
-          </Card>
-        </View>
       )}
 
       <View style={styles.group}>
@@ -180,6 +178,25 @@ export default function SettingsScreen() {
           ))}
         </View>
       </View>
+      <View style={styles.group}>
+        <SectionTitle>App</SectionTitle>
+        <Card style={{ gap: 12 }}>
+          <Txt style={styles.label}>Dealz {appVersion}</Txt>
+          {update && typeof update === 'object' && update.kind === 'new-version'
+            ? <Button label={`Get version ${update.version}`} icon="download" onPress={() => Linking.openURL(update.url)} />
+            : <Button label={update === 'checking' ? 'Checking…' : 'Check for updates'} kind="secondary" disabled={update === 'checking'}
+                onPress={async () => { setUpdate('checking'); setUpdate(await checkForUpdates()); }} />}
+          {update && typeof update === 'object' && (
+            <Txt style={styles.small}>
+              {update.kind === 'reloading' ? 'Update downloaded. Restarting…'
+                : update.kind === 'new-version' ? `A new version is out. Update it in ArkStore, or download it from GitHub.`
+                : update.kind === 'up-to-date' ? 'You have the latest version.'
+                : `Couldn't check: ${update.message}`}
+            </Txt>
+          )}
+        </Card>
+      </View>
+
       <View style={styles.group}>
         <SectionTitle>Account</SectionTitle>
         <Card style={{ gap: 12 }}>

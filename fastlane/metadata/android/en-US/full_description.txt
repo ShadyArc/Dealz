@@ -1,0 +1,9 @@
+<p><b>Dealz</b> watches the phone ads on ikman.lk and shows the used phones priced under what that exact model usually sells for.</p>
+<ul>
+<li><b>Market price per model and storage</b> from thousands of real ads (one price per shop, outliers removed).</li>
+<li><b>Deal levels you choose</b>: how far below market and how many rupees off counts as a deal for you.</li>
+<li><b>Faults checked</b>: the title and description are read (Sinhala and Singlish too) for cracked screens, Face ID, locks, copies and more. Damaged phones get their own tab.</li>
+<li><b>Alerts</b> the moment a deal is posted, filtered by district, price and level, plus price drops.</li>
+<li>Search any phone, see its price history and open the ad on ikman.</li>
+</ul>
+<p>Sign in with Google to keep your settings. Dealz isn't affiliated with ikman.lk.</p>
