@@ -1,0 +1,6 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# scraped data stays out of git (personal use, see docs/plan.md §11)
+data/

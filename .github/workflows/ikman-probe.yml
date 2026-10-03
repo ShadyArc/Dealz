@@ -1,0 +1,25 @@
+# M0 check: can GitHub-hosted runners reach ikman.lk? (fallback scraper host)
+name: ikman probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/ikman-probe.yml
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scraper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch newest 2 pages and identify ads
+        run: node src/cli.ts poll --pages 2 | tee poll.txt
+      - name: Summary
+        run: |
+          echo "### ikman probe from GitHub Actions" >> "$GITHUB_STEP_SUMMARY"
+          echo "Lines: $(wc -l < poll.txt), unidentified: $(grep -c unidentified poll.txt || true)" >> "$GITHUB_STEP_SUMMARY"
+          test "$(wc -l < poll.txt)" -ge 40

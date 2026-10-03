@@ -1,0 +1,13 @@
+{
+  "name": "ikman-deals-scraper",
+  "private": true,
+  "type": "module",
+  "description": "ikman.lk phone listing scraper, product identification, defect rules and deal pricing",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "spike": "node src/cli.ts spike",
+    "backfill": "node src/cli.ts backfill",
+    "poll": "node src/cli.ts poll"
+  }
+}
