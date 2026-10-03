@@ -177,7 +177,8 @@ export async function fetchBrands() {
   return (data ?? []) as { brand: string; brand_label: string | null; deals: number }[];
 }
 
-export interface Tier { name: string; minPct: number }
+/** A level: at least minPct below market and (deal levels) at least minRs rupees below it. */
+export interface Tier { name: string; minPct: number; minRs?: number }
 export interface AppSettings {
   deal_tiers: Tier[];
   suspicious_cutoff_pct: number;

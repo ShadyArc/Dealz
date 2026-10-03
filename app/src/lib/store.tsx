@@ -51,10 +51,10 @@ export function useStore(): Store {
   return s;
 }
 
-export const DEFAULT_DEAL_TIERS = [{ name: 'Deal', minPct: 10 }, { name: 'Great', minPct: 20 }, { name: 'AAA', minPct: 30 }];
+export const DEFAULT_DEAL_TIERS = [{ name: 'Deal', minPct: 10, minRs: 5000 }, { name: 'Great', minPct: 20, minRs: 10000 }, { name: 'AAA', minPct: 30, minRs: 20000 }];
 export const DEFAULT_DAMAGED_TIERS = [{ name: 'Slightly low', minPct: 10 }, { name: 'Low', minPct: 30 }, { name: 'Very low', minPct: 50 }];
 
 /** Tiers sorted from the strictest (highest %) down, as shown in the segmented controls. */
-export function tiersDesc(t: { name: string; minPct: number }[]) {
+export function tiersDesc<T extends { name: string; minPct: number }>(t: T[]): T[] {
   return [...t].sort((a, b) => b.minPct - a.minPct);
 }

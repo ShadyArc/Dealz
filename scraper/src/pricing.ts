@@ -60,12 +60,13 @@ export function pctBelow(price: number, median: number): number {
   return Math.round(((median - price) / median) * 1000) / 10;
 }
 
-export interface Tier { name: string; minPct: number }
+/** At least minPct below market and, when set, at least minRs rupees below it. */
+export interface Tier { name: string; minPct: number; minRs?: number }
 
 export const DEFAULT_DEAL_TIERS: Tier[] = [
-  { name: 'Deal', minPct: 10 },
-  { name: 'Great', minPct: 20 },
-  { name: 'AAA', minPct: 30 },
+  { name: 'Deal', minPct: 10, minRs: 5_000 },
+  { name: 'Great', minPct: 20, minRs: 10_000 },
+  { name: 'AAA', minPct: 30, minRs: 20_000 },
 ];
 export const DEFAULT_SUSPICIOUS_PCT = 45;
 export const DEFAULT_DAMAGED_TIERS: Tier[] = [
@@ -74,10 +75,12 @@ export const DEFAULT_DAMAGED_TIERS: Tier[] = [
   { name: 'Very low', minPct: 50 },
 ];
 
-/** Highest tier whose minPct the ad meets, or null. */
-export function tierFor(pct: number, tiers: Tier[]): string | null {
+/** Highest tier whose minPct, and minRs given the rupee gap, the ad meets; or null. */
+export function tierFor(pct: number, tiers: Tier[], gap = Infinity): string | null {
   let best: Tier | null = null;
-  for (const t of tiers) if (pct >= t.minPct && (!best || t.minPct > best.minPct)) best = t;
+  for (const t of tiers) {
+    if (pct >= t.minPct && gap >= (t.minRs ?? 0) && (!best || t.minPct > best.minPct)) best = t;
+  }
   return best?.name ?? null;
 }
 
@@ -110,12 +113,13 @@ export function bucket(x: ScoreInput, s: ScoreSettings = DEFAULT_SETTINGS): Buck
   if (!x.stats) return { feed: 'none', pct: null, why: 'not enough data' };
   if (x.replica || x.notPhone) return { feed: 'none', pct: null, why: x.replica ? 'replica' : 'not a phone' };
   const pct = pctBelow(x.price, x.stats.median);
+  const gap = x.stats.median - x.price; // rupees below market
   const damaged = x.defective && SEVERITY_RANK[x.severity ?? 'critical'] >= SEVERITY_RANK[s.damagedFrom ?? 'major'];
   if (damaged) {
-    const tier = tierFor(pct, s.damagedTiers);
+    const tier = tierFor(pct, s.damagedTiers, gap);
     return tier ? { feed: 'damaged', tier, pct } : { feed: 'none', pct, why: 'defective, not cheap' };
   }
   if (pct > s.suspiciousPct) return { feed: 'suspicious', pct };
-  const tier = tierFor(pct, s.dealTiers);
+  const tier = tierFor(pct, s.dealTiers, gap);
   return tier ? { feed: 'deals', tier, pct } : { feed: 'none', pct, why: 'not below market' };
 }

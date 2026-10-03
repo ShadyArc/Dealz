@@ -59,3 +59,17 @@ test('minor faults stay in deals unless the owner lowers the damaged threshold',
   assert.equal(bucket({ ...weakBattery, severity: 'major' }).feed, 'damaged');
   assert.equal(bucket({ ...weakBattery, severity: 'major' }, { ...DEFAULT_SETTINGS, damagedFrom: 'critical' }).feed, 'deals');
 });
+
+test('deal levels need the rupee saving as well as the percentage', () => {
+  // cheap phone: 15% but only Rs 3,000 off -> not a deal
+  const cheap = { n: 10, median: 20_000, p25: 18_000, p75: 22_000, trimmedMean: 20_000 };
+  assert.equal(bucket({ price: 17_000, stats: cheap, defective: false, replica: false, notPhone: false }).feed, 'none');
+  // 35% but only Rs 14,000 off: fails AAA's Rs 20,000, meets Great (20% + Rs 10,000)
+  const mid = { n: 10, median: 40_000, p25: 36_000, p75: 44_000, trimmedMean: 40_000 };
+  assert.deepEqual(bucket({ price: 26_000, stats: mid, defective: false, replica: false, notPhone: false }), { feed: 'deals', tier: 'Great', pct: 35 });
+  // expensive phone: 20% and Rs 30,000 off -> Great
+  const dear = { n: 10, median: 150_000, p25: 140_000, p75: 160_000, trimmedMean: 150_000 };
+  assert.deepEqual(bucket({ price: 120_000, stats: dear, defective: false, replica: false, notPhone: false }), { feed: 'deals', tier: 'Great', pct: 20 });
+  assert.equal(tierFor(35, DEFAULT_DEAL_TIERS, 14_000), 'Great');
+  assert.equal(tierFor(35, DEFAULT_DEAL_TIERS), 'AAA'); // no gap given: % only
+});

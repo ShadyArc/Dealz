@@ -36,13 +36,10 @@ export default function SettingsScreen() {
       setSaving(`Couldn't save: ${(e as Error).message}`);
     }
   };
-  const setTier = (key: 'deal_tiers' | 'damaged_tiers', name: string, minPct: number) =>
-    save({ [key]: s[key].map((t: Tier) => (t.name === name ? { ...t, minPct } : t)) } as Partial<AppSettings>);
+  const setTier = (key: 'deal_tiers' | 'damaged_tiers', name: string, patch: Partial<Tier>) =>
+    save({ [key]: s[key].map((t: Tier) => (t.name === name ? { ...t, ...patch } : t)) } as Partial<AppSettings>);
 
   const deal = tiersDesc(s.deal_tiers);
-  // the same percentage in rupees, on a Rs 100,000 phone
-  const off = (v: number) => `Rs ${(1000 * v).toLocaleString('en-US')} off 100k`;
-  const top = deal[0];
   const defaultDistrict = s.feed_defaults?.districts?.[0] ?? null;
 
   return (
@@ -53,23 +50,30 @@ export default function SettingsScreen() {
       <View style={styles.group}>
         <SectionTitle>Deal levels</SectionTitle>
         <Card style={{ gap: 4 }}>
+          <Txt style={styles.small}>
+            A deal needs both: the % below market and the rupee saving. If an ad meets a level's % but not its rupees,
+            it gets the next level it fully meets (or none). Keeps small savings on cheap phones out.
+          </Txt>
           {deal.map((t, i) => (
-            <View key={t.name} style={styles.line}>
+            <View key={t.name} style={styles.tierBlock}>
               <TierBadge tier={t.name} rank={i} />
-              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={60} format={v => `${v}% below`} sub={off} onChange={v => setTier('deal_tiers', t.name, v)} />
+              <View style={styles.line}>
+                <Txt style={styles.k}>At least</Txt>
+                <Stepper label={`${t.name}: percent below market`} value={t.minPct} min={5} max={60} format={v => `${v}% below`}
+                  onChange={v => setTier('deal_tiers', t.name, { minPct: v })} />
+              </View>
+              <View style={styles.line}>
+                <Txt style={styles.k}>and at least</Txt>
+                <Stepper label={`${t.name}: rupees below market`} value={t.minRs ?? 0} min={0} max={200000} step={1000}
+                  format={v => (v ? `${rs(v)} off` : 'any amount')} onChange={v => setTier('deal_tiers', t.name, { minRs: v })} />
+              </View>
             </View>
           ))}
           <View style={styles.line}>
             <View style={styles.susChip}><Txt style={styles.susText}>Suspicious</Txt></View>
-            <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`} sub={off}
+            <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`}
               onChange={v => save({ suspicious_cutoff_pct: v })} />
           </View>
-          {top && (
-            <Txt style={styles.small}>
-              On a phone worth Rs 100,000: {[...deal].reverse().map(t => `${t.name} under ${rs(Math.round(100000 * (1 - t.minPct / 100)))} (Rs ${(1000 * t.minPct).toLocaleString('en-US')} off)`).join(' · ')}
-              {' · '}Suspicious under {rs(Math.round(100000 * (1 - Number(s.suspicious_cutoff_pct) / 100)))}
-            </Txt>
-          )}
         </Card>
       </View>
 
@@ -79,12 +83,9 @@ export default function SettingsScreen() {
           {[...s.damaged_tiers].sort((a, b) => a.minPct - b.minPct).map(t => (
             <View key={t.name} style={styles.line}>
               <Txt style={styles.label}>{t.name}</Txt>
-              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} sub={off} onChange={v => setTier('damaged_tiers', t.name, v)} />
+              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} onChange={v => setTier('damaged_tiers', t.name, { minPct: v })} />
             </View>
           ))}
-          <Txt style={styles.small}>
-            On a phone worth Rs 100,000 working: {[...s.damaged_tiers].sort((a, b) => a.minPct - b.minPct).map(t => `${t.name} under ${rs(Math.round(100000 * (1 - t.minPct / 100)))}`).join(' · ')}
-          </Txt>
           <Txt style={[styles.label, { marginTop: 8 }]}>Send to Damaged from</Txt>
           <Segmented label="Lowest fault severity for the Damaged tab" value={s.damaged_min_severity ?? 'major'}
             accent={color.damaged} onAccent={color.onDamaged}
@@ -163,6 +164,8 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   line: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   label: { fontSize: 15, fontFamily: font.semibold },
+  tierBlock: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#1E232B', gap: 2 },
+  k: { fontSize: 14, color: color.textMuted },
   muted: { color: color.textFaint, fontSize: 13 },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
   susChip: { height: 22, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, borderColor: color.warn, justifyContent: 'center' },
