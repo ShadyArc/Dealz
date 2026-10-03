@@ -304,7 +304,7 @@ export interface CatalogItem {
 export interface ShopOffer {
   key: string; shop_id: string; shop_name: string; website: string; phone: string | null; whatsapp: string | null;
   price_lkr: number; in_stock: boolean; url: string; note: string | null; title: string | null; image: string | null;
-  price_changed_at: string; seen_at: string;
+  price_changed_at: string; seen_at: string; ext_id: string;
 }
 
 /** Products in a category, cheapest first. multiOnly: only ones at least two shops have in stock. */
@@ -399,4 +399,25 @@ export async function fetchUsedFor(key: string) {
     median: (stats?.median as number | null) ?? null, low: (stats?.low_price as number | null) ?? null,
     ads: count ?? 0,
   };
+}
+
+// ---- admin: fixing shop matches -------------------------------------------------------------
+
+/** Products whose shop prices differ a lot: usually two different products matched together. */
+export async function fetchShopReview() {
+  const { data, error } = await supabase.from('shop_review').select('*').order('gap_pct', { ascending: false }).limit(100);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as (CatalogItem & { gap_pct: number })[];
+}
+
+/** This shop's offer isn't the product it was matched to. */
+export async function adminSplitOffer(shopId: string, extId: string) {
+  const { error } = await supabase.rpc('shop_admin_split', { p_shop: shopId, p_ext: extId });
+  if (error) throw new Error(error.message);
+}
+
+/** Two products are the same: show everything under `into`. */
+export async function adminMergeProducts(from: string, into: string) {
+  const { error } = await supabase.rpc('shop_admin_merge', { p_from: from, p_into: into });
+  if (error) throw new Error(error.message);
 }

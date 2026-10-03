@@ -1,11 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Segmented, Txt } from '../../components/ui';
-import { type CatalogItem, fetchShopProduct, fetchUsedFor, fetchWatches, type ShopOffer, unwatchProduct, watchProduct } from '../../lib/api';
+import { adminMergeProducts, adminSplitOffer, type CatalogItem, fetchCatalog, fetchShopProduct, fetchUsedFor, fetchWatches, type ShopOffer, unwatchProduct, watchProduct } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { ago, phoneDisplay, rs } from '../../lib/format';
 import { color, font, radius } from '../../theme';
 
@@ -15,8 +16,10 @@ export default function ShopProductScreen() {
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<{ item: CatalogItem | null; offers: ShopOffer[] } | null>(null);
   const [error, setError] = useState(false);
+  const { isAdmin } = useAuth();
+  const load = useCallback(() => { fetchShopProduct(key).then(setData).catch(() => setError(true)); }, [key]);
 
-  useEffect(() => { fetchShopProduct(key).then(setData).catch(() => setError(true)); }, [key]);
+  useEffect(load, [load]);
 
   if (error) return <View style={[styles.fill, { paddingTop: insets.top + 60 }]}><Empty icon="wifi-off" title="Couldn’t load prices" body="Check your connection and try again." /></View>;
   if (!data) return <View style={[styles.fill, styles.center]}><ActivityIndicator color={color.accent} /></View>;
@@ -50,12 +53,13 @@ export default function ShopProductScreen() {
           </Txt>
         </View>
 
-        {inStock.map((o, i) => <OfferRow key={o.shop_id} offer={o} cheapest={i === 0 && inStock.length > 1} primary={i === 0} diff={cheapest ? o.price_lkr - cheapest : 0} />)}
+        {inStock.map((o, i) => <OfferRow key={o.shop_id} offer={o} cheapest={i === 0 && inStock.length > 1} primary={i === 0} diff={cheapest ? o.price_lkr - cheapest : 0} admin={isAdmin} onChanged={load} />)}
         {out.length > 0 && <Txt style={styles.section}>Out of stock</Txt>}
-        {out.map(o => <OfferRow key={o.shop_id} offer={o} cheapest={false} primary={false} diff={0} />)}
+        {out.map(o => <OfferRow key={o.shop_id} offer={o} cheapest={false} primary={false} diff={0} admin={isAdmin} onChanged={load} />)}
 
         {key.startsWith('phone:') && <UsedCard productKey={key} newPrice={cheapest} />}
         <WatchCard productKey={key} cheapest={cheapest} />
+        {isAdmin && <MergeCard productKey={key} category={item?.category ?? null} />}
 
         <Txt style={styles.small}>
           Prices are read from each shop’s website once a day and can change. Check with the shop before you go.
@@ -140,7 +144,47 @@ function WatchCard({ productKey, cheapest }: { productKey: string; cheapest: num
   );
 }
 
-function OfferRow({ offer: o, cheapest, primary, diff }: { offer: ShopOffer; cheapest: boolean; primary: boolean; diff: number }) {
+/** Admin: this product is the same as another one (e.g. two names for the same earbuds). */
+function MergeCard({ productKey, category }: { productKey: string; category: CatalogItem['category'] | null }) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<CatalogItem[]>([]);
+  const searching = q.trim().length >= 2;
+  useEffect(() => {
+    if (!searching) return;
+    const t = setTimeout(() => {
+      fetchCatalog(category, q, false, 'shops').then(r => setFound(r.filter(c => c.key !== productKey).slice(0, 6))).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, searching, category, productKey]);
+  const merge = (c: CatalogItem) => Alert.alert('Same product?', `Show these shops under “${c.title}” from now on.`, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Merge', onPress: () => adminMergeProducts(productKey, c.key)
+      .then(() => router.replace({ pathname: '/shop/[key]', params: { key: c.key } }))
+      .catch(e => Alert.alert('Couldn’t merge', String(e.message ?? e))) },
+  ]);
+  return (
+    <View style={styles.admin}>
+      <Txt style={styles.adminTitle}>Admin · same product as another one?</Txt>
+      <TextInput value={q} onChangeText={setQ} placeholder="Search the other product" placeholderTextColor={color.textFaint}
+        style={styles.adminInput} autoCorrect={false} />
+      {(searching ? found : []).map(c => (
+        <Pressable key={c.key} onPress={() => merge(c)} style={styles.adminRow} accessibilityRole="button">
+          <Txt style={{ flex: 1 }} numberOfLines={1}>{c.title}</Txt>
+          <Txt style={styles.small}>{c.shops_in_stock} shop{c.shops_in_stock === 1 ? '' : 's'}</Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function OfferRow({ offer: o, cheapest, primary, diff, admin, onChanged }: {
+  offer: ShopOffer; cheapest: boolean; primary: boolean; diff: number; admin: boolean; onChanged: () => void;
+}) {
+  const split = () => Alert.alert('Not this product?', `${o.shop_name}’s listing will no longer be compared here.`, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: () => adminSplitOffer(o.shop_id, o.ext_id).then(onChanged)
+      .catch(e => Alert.alert('Couldn’t remove', String(e.message ?? e))) },
+  ]);
   const call = o.phone ? () => Linking.openURL(`tel:${o.phone}`) : null;
   const wa = o.whatsapp ? () => Linking.openURL(`https://wa.me/${o.whatsapp}?text=${encodeURIComponent(`Hi, is the ${o.title ?? 'item'} available? (${rs(o.price_lkr)} on your website)`)}`) : null;
   return (
@@ -176,6 +220,12 @@ function OfferRow({ offer: o, cheapest, primary, diff }: { offer: ShopOffer; che
           style={styles.iconBtn} hitSlop={4}>
           <Feather name="external-link" size={16} color={color.textMuted} />
         </Pressable>
+        {admin && (
+          <Pressable onPress={split} accessibilityRole="button" accessibilityLabel={`Admin: ${o.shop_name}'s listing is not this product`}
+            style={[styles.iconBtn, { marginLeft: 0 }]} hitSlop={4}>
+            <Feather name="slash" size={16} color={color.damaged} />
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -215,6 +265,10 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 14, fontFamily: font.bold, color: color.text },
   iconBtn: { marginLeft: 'auto', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.lineStrong },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 17 },
+  admin: { gap: 8, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: color.lineStrong },
+  adminTitle: { fontSize: 13, fontFamily: font.bold, color: color.textMuted },
+  adminInput: { height: 42, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: color.surface, color: color.text, fontFamily: font.semibold },
+  adminRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   watch: { gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   watchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   used: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },

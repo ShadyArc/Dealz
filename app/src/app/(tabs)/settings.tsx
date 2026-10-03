@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -197,6 +197,7 @@ export default function SettingsScreen() {
             </View>
           ))}
           <Txt style={styles.small}>Each shop’s website is read once a day, following its robots.txt rules.</Txt>
+          <Button label="Check shop matches" icon="search" kind="secondary" onPress={() => router.push('/shop-review')} />
         </Card>
       </View>
         </>

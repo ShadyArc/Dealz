@@ -32,6 +32,7 @@ export default function RootLayout() {
           <Stack.Screen name="auth-callback" />
           <Stack.Screen name="ad/[id]" />
           <Stack.Screen name="shop/[key]" />
+          <Stack.Screen name="shop-review" />
           <Stack.Screen name="suspicious" />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen name="filters" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
