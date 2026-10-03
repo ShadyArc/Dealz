@@ -40,6 +40,8 @@ export default function SettingsScreen() {
     save({ [key]: s[key].map((t: Tier) => (t.name === name ? { ...t, minPct } : t)) } as Partial<AppSettings>);
 
   const deal = tiersDesc(s.deal_tiers);
+  // the same percentage in rupees, on a Rs 100,000 phone
+  const off = (v: number) => `Rs ${(1000 * v).toLocaleString('en-US')} off 100k`;
   const top = deal[0];
   const defaultDistrict = s.feed_defaults?.districts?.[0] ?? null;
 
@@ -54,12 +56,12 @@ export default function SettingsScreen() {
           {deal.map((t, i) => (
             <View key={t.name} style={styles.line}>
               <TierBadge tier={t.name} rank={i} />
-              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={60} format={v => `${v}% below`} onChange={v => setTier('deal_tiers', t.name, v)} />
+              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={60} format={v => `${v}% below`} sub={off} onChange={v => setTier('deal_tiers', t.name, v)} />
             </View>
           ))}
           <View style={styles.line}>
             <View style={styles.susChip}><Txt style={styles.susText}>Suspicious</Txt></View>
-            <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`}
+            <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`} sub={off}
               onChange={v => save({ suspicious_cutoff_pct: v })} />
           </View>
           {top && (
@@ -77,7 +79,7 @@ export default function SettingsScreen() {
           {[...s.damaged_tiers].sort((a, b) => a.minPct - b.minPct).map(t => (
             <View key={t.name} style={styles.line}>
               <Txt style={styles.label}>{t.name}</Txt>
-              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} onChange={v => setTier('damaged_tiers', t.name, v)} />
+              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} sub={off} onChange={v => setTier('damaged_tiers', t.name, v)} />
             </View>
           ))}
           <Txt style={styles.small}>

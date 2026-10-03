@@ -4,18 +4,22 @@ import { color, font, touch } from '../theme';
 import { Txt } from './ui';
 
 /** − value + control (no native slider module needed). */
-export function Stepper({ value, onChange, min, max, step = 1, format, label }: {
-  value: number; onChange: (v: number) => void; min: number; max: number; step?: number; format: (v: number) => string; label: string;
+export function Stepper({ value, onChange, min, max, step = 1, format, sub, label }: {
+  value: number; onChange: (v: number) => void; min: number; max: number; step?: number;
+  format: (v: number) => string; sub?: (v: number) => string; label: string;
 }) {
   const set = (v: number) => onChange(Math.min(max, Math.max(min, v)));
   return (
-    <View style={styles.row} accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: format(value) }}
+    <View style={styles.row} accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: sub ? `${format(value)}, ${sub(value)}` : format(value) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={e => set(value + (e.nativeEvent.actionName === 'increment' ? step : -step))}>
       <Pressable onPress={() => set(value - step)} disabled={value <= min} accessibilityLabel={`Less, ${label}`} style={[styles.btn, value <= min && styles.off]}>
         <Feather name="minus" size={18} color={color.text} />
       </Pressable>
-      <Txt style={styles.value}>{format(value)}</Txt>
+      <View style={styles.valueBox}>
+        <Txt style={styles.value}>{format(value)}</Txt>
+        {sub && <Txt style={styles.sub}>{sub(value)}</Txt>}
+      </View>
       <Pressable onPress={() => set(value + step)} disabled={value >= max} accessibilityLabel={`More, ${label}`} style={[styles.btn, value >= max && styles.off]}>
         <Feather name="plus" size={18} color={color.text} />
       </Pressable>
@@ -27,5 +31,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   btn: { width: touch, height: touch, borderRadius: 12, backgroundColor: color.bg, borderWidth: 1, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.35 },
-  value: { minWidth: 92, textAlign: 'center', fontSize: 14, fontFamily: font.bold },
+  valueBox: { minWidth: 104, alignItems: 'center' },
+  value: { textAlign: 'center', fontSize: 14, fontFamily: font.bold },
+  sub: { textAlign: 'center', fontSize: 11, color: color.textFaint, marginTop: 1 },
 });
