@@ -1,7 +1,9 @@
 import { Feather } from '@expo/vector-icons';
 import { Tabs } from 'expo-router/js-tabs';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import type { IconName } from '../../components/ui';
+import { registerPush, useAlertTaps } from '../../lib/push';
 import { color, font } from '../../theme';
 
 function TabIcon({ name, focused, tint }: { name: IconName; focused: boolean; tint: string }) {
@@ -13,6 +15,10 @@ function TabIcon({ name, focused, tint }: { name: IconName; focused: boolean; ti
 }
 
 export default function TabsLayout() {
+  useAlertTaps();
+  // Registers this phone for alerts (asks for permission the first time).
+  useEffect(() => { registerPush(true); }, []);
+
   return (
     <Tabs
       screenOptions={{

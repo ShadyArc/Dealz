@@ -38,11 +38,13 @@ Open the build link on your phone and install. Allow **Install unknown apps** fo
 ## 3. Supabase keys: nothing to do
 Edge Functions get the service key automatically, and Claude manages the database through the Supabase connector. Never put the service/secret key in the app or the repo.
 
-## 4. Firebase for push notifications (≈15 min, easier on a laptop)
-1. https://console.firebase.google.com → **Add project** (e.g. `dealz`; Analytics off is fine).
-2. **Add app → Android**, package name **`com.shadyarc.dealz`** (must match exactly). Download `google-services.json`. You can paste its contents to Claude in chat; it is not secret-grade, but keep the repo private.
-3. Firebase → Project settings → **Service accounts → Generate new private key** (a JSON file). This one IS secret: don't paste it into chat or the repo.
-4. expo.dev → your project **dealz** (exists after the first build) **→ Credentials → Android → com.shadyarc.dealz → FCM V1 service account key → Upload** that JSON.
+## 4. Firebase for push notifications (≈10 min, easier on a laptop)
+The server side is already live; only Firebase is missing. Then Claude builds app 1.2.0.
+1. https://console.firebase.google.com → **Create a project** (e.g. `dealz`; Google Analytics off is fine).
+2. In the project: **Add app → Android**, package name **`com.shadyarc.dealz`** (must match exactly), skip the other steps. Download **`google-services.json`** and paste its contents to Claude in chat. It isn't secret-grade; Claude stores it as an EAS file variable (`GOOGLE_SERVICES_JSON`), not in git.
+3. Firebase → ⚙ **Project settings → Service accounts → Generate new private key** (downloads a JSON). This one IS secret: don't paste it into chat or the repo.
+4. https://expo.dev → project **dealz** → **Credentials** → Android → **com.shadyarc.dealz** → **FCM V1 service account key → Add a service account key** → upload that JSON → Save.
+5. Tell Claude "done": it builds the new APK; install it over the old app and allow notifications. Alerts tab → **Send a test alert**.
 
 ## 5. Anthropic API key for the LLM defect pass (later, M6)
 https://console.anthropic.com → API keys → create one, with a monthly spend limit. Add it as a Supabase Edge Function secret named `ANTHROPIC_API_KEY`: Dashboard → Edge Functions → Secrets.

@@ -189,8 +189,30 @@ export interface AppSettings {
   min_sample_size: number;
   poll_interval_minutes: number;
   scanning_paused: boolean;
-  notification_prefs: Record<string, unknown> & { enabled?: boolean; minTier?: string; districts?: string[] };
+  notification_prefs: Record<string, unknown> & NotificationPrefs;
   feed_defaults: Record<string, unknown> & { sort?: Sort; districts?: string[] };
+}
+
+export interface NotificationPrefs {
+  enabled?: boolean;
+  minTier?: string;
+  districts?: string[];
+  maxPrice?: number | null;
+  priceDrops?: boolean;
+  includeSuspicious?: boolean;
+  includeDamaged?: boolean;
+}
+
+/** Deals in the last 24 h that these alert settings would have sent (new ads only, like the server). */
+export async function fetchAlertVolume(tiers: string[], districts: string[], maxPrice: number | null) {
+  const since = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  let q: any = supabase.from('deal_feed').select('id', { count: 'exact', head: true })
+    .eq('feed', 'deals').in('tier', tiers).gt('first_seen_at', since(24)).gt('posted_at', since(48));
+  if (districts.length) q = q.in('location_district', districts);
+  if (maxPrice != null) q = q.lte('price_lkr', maxPrice);
+  const { count, error } = await q;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
 }
 
 export async function fetchSettings() {
