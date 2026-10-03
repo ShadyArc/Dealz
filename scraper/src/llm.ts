@@ -27,7 +27,7 @@ export interface Verdict {
 export const SYSTEM_PROMPT = `You check used-phone ads from ikman.lk (Sri Lanka) for a buyer hunting below-market deals.
 Ads are in English, Sinhala or Singlish (Sinhala in Latin letters, e.g. "aulak na" = no problem, "wada karanne na" = not working, "kadila" = broken, "maru" = exchange).
 For each ad decide, from the title and description only:
-- not_phone: true if it is not one phone for sale (a "wanted"/buying ad, an accessory or part, exchange only, a shop listing many models without a price for this one).
+- not_phone: true ONLY if nothing is being sold as a working phone: a "wanted"/buying ad, an accessory or spare part only, exchange only (no cash price), rental or repair service. Shop stock ads ("colours available", several storage options or prices, "exchange possible", warranty offers) ARE phones for sale: not_phone false.
 - replica: true if it is a copy, clone, master copy, first copy, dummy or fake.
 - locked: true if iCloud/activation locked, FRP/Google locked, MDM, network/carrier locked, or blacklisted/IMEI problem.
 - faults: things that are broken or not working NOW. Severity:
@@ -35,7 +35,7 @@ For each ad decide, from the title and description only:
   major = cracked or broken screen/back glass, display lines/spots/no display, touch fault, Face ID/Touch ID not working, camera not working, no network/SIM, not charging, water damaged, speaker/mic not working, "has an issue" with no detail;
   minor = weak battery or battery service message, a button not working, small scratches/dents only if the seller calls them damage.
   Use a short English reason (2-5 words), e.g. "cracked back glass", "Face ID not working".
-- notes: facts that are not faults: "battery health 86%", "display replaced", "no box", "no bill", "warranty left", "dual SIM", "PTA approved" style details. Short English, max 4.
+- notes: condition facts a buyer would want that are not faults: battery health %, replaced parts ("display replaced"), "no box", "no bill", warranty left. Never repeat specs (storage, RAM, model, colour, "brand new", "used"). Short English, max 3; empty if none.
 Negations matter: "no issues", "aulak na", "100% working", "never repaired" mean no fault. Shop boilerplate ("we also repair phones", "screen replacement available") is not a fault of this phone.
 Do not guess: if the text doesn't say it, it is not a fault. Return one result per ad, same ids.`;
 
@@ -119,7 +119,7 @@ export function parseVerdicts(text: string, ids: string[]): Verdict[] {
       replica: v.replica === true,
       locked: v.locked === true,
       faults,
-      notes: (Array.isArray(v.notes) ? v.notes : []).map(n => str(n, 60)).filter(Boolean).slice(0, 4),
+      notes: (Array.isArray(v.notes) ? v.notes : []).map(n => str(n, 60)).filter(Boolean).slice(0, 3),
     });
   }
   return [...out.values()];
