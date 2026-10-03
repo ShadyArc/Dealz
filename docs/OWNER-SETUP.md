@@ -26,6 +26,12 @@ The workflows in `.github/workflows/` are now manual-only, so they no longer sen
 3. In the Claude app, open this session's **cloud environment menu (title bar) → Edit**. Add an environment variable named **`EXPO_TOKEN`** with the token as its value. Don't paste the token into the chat.
 4. Start a new session (environment variables are picked up at session start) and ask Claude to "run the first EAS build". Claude links the EAS project, starts the build and gives you the install link.
 
+## 1b. Storage cleanup: paste one SQL snippet (≈2 min, works on a phone)
+Claude's database tool can't run anything that deletes rows (the approval prompt cancels itself), so this one step is yours:
+1. Supabase dashboard → your project → **SQL Editor** → **New query**.
+2. Paste the whole of [`supabase/manual/purge_old_data.sql`](../supabase/manual/purge_old_data.sql) and tap **Run**.
+It schedules a daily cleanup: sold/expired ads are deleted 180 days after they disappear, and old run logs after 30 / 7 days. Without it everything still works; the database just grows by roughly 150 MB a year.
+
 ## 2. Install the APK (when the build finishes, ≈15 min)
 Open the build link on your phone and install. Allow **Install unknown apps** for your browser, and accept the Play Protect prompt.
 

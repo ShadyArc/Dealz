@@ -1,6 +1,7 @@
 // crawl: one pg_cron tick of polite ikman crawling (~45 s of work, then exit).
 //   POST {"mode":"backfill"}  continue the running backfill (queue in public.backfill_slices)
 //   POST {"mode":"details"}   fetch ad pages for listings that don't have them yet / need a re-check
+//   POST {"mode":"poll"}      newest list pages (stop when nothing is new), ad pages of the new ads, reprice
 // Called by public.crawl_invoke() with the x-crawl-secret header (value in Vault); JWT check is off.
 // Answers immediately and keeps working in the background, because pg_net doesn't wait long.
 
@@ -16,6 +17,10 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const BUDGET_MS = 45_000; // stop starting new requests after this
 const LOCK_SECONDS = 120; // longer than budget + one slow request
 const BLOCK_PAUSE_MINUTES = 60;
+const POLL_MAX_PAGES = 3;
+
+type Mode = 'backfill' | 'details' | 'poll';
+const MODES: Mode[] = ['backfill', 'details', 'poll'];
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -31,7 +36,7 @@ Deno.serve(async req => {
   const ok = await rpc<boolean>('crawl_secret_ok', { p_secret: req.headers.get('x-crawl-secret') ?? '' }).catch(() => false);
   if (!ok) return new Response('forbidden', { status: 403 });
   const { mode } = await req.json().catch(() => ({ mode: null }));
-  if (mode !== 'backfill' && mode !== 'details') return new Response('bad mode', { status: 400 });
+  if (!MODES.includes(mode)) return new Response('bad mode', { status: 400 });
   if ((await rpc<boolean | null>('crawl_try_lock', { p_seconds: LOCK_SECONDS })) !== true) {
     return new Response('busy or paused', { status: 202 });
   }
@@ -39,12 +44,13 @@ Deno.serve(async req => {
   return new Response(`started ${mode}`, { status: 202 });
 });
 
-async function run(mode: 'backfill' | 'details') {
+async function run(mode: Mode) {
   const started = Date.now();
   const f = new Fetcher({ log: m => console.log(m) });
   const inBudget = () => Date.now() - started < BUDGET_MS;
   try {
     if (mode === 'backfill') await backfillTick(f, inBudget);
+    else if (mode === 'poll') await pollTick(f, inBudget);
     else await detailsTick(f, inBudget);
   } catch (e) {
     if (e instanceof BlockedError) {
@@ -145,6 +151,54 @@ async function detailsTick(f: Fetcher, inBudget: () => boolean) {
     }
   } finally {
     await db.from('scrape_runs').update({ finished_at: new Date().toISOString(), errors }).eq('id', run.id);
+  }
+}
+
+/**
+ * Newest ads first: ikman's default order. Pages 1..3 until a page brings nothing new
+ * (pinned top ads repeat on every page, so "new" is what the DB hasn't seen).
+ * Then ad pages for the new ads, so defects/storage are known before alerts (M5), then reprice.
+ */
+async function pollTick(f: Fetcher, inBudget: () => boolean) {
+  const runId = await rpc<number>('poll_begin');
+  const started = new Date().toISOString();
+  let errors = 0;
+  const notes: string[] = [];
+  try {
+    const stored = await loadTaxonomy();
+    for (let page = 1; page <= POLL_MAX_PAGES && inBudget(); page++) {
+      const lp = parseListPage(await f.get(listUrl({ page })));
+      if (!lp.ok) throw new Error(lp.error);
+      const res = await rpc<{ seen: number; new: number }>('ingest_list_items', {
+        p_run_id: runId, p_items: pageRows(lp, new Taxonomy(mergeBrands(stored, lp))),
+      });
+      if (res.new === 0) break;
+    }
+
+    const { data: fresh, error } = await db.from('listings').select('id, slug')
+      .gte('first_seen_at', started).is('detail_fetched_at', null)
+      .order('first_seen_at', { ascending: false }).limit(15);
+    if (error) throw error;
+    for (const item of fresh ?? []) {
+      if (!inBudget()) break;
+      try {
+        const ad = parseAdPage(await f.get(adUrl(item.slug)));
+        if (!ad) await rpc('mark_listing_gone', { p_run_id: runId, p_id: item.id });
+        else await rpc('ingest_detail', { p_run_id: runId, p_row: detailRow(ad) });
+      } catch (e) {
+        if (e instanceof GoneError) await rpc('mark_listing_gone', { p_run_id: runId, p_id: item.id });
+        else if (e instanceof BlockedError) throw e;
+        else { errors++; console.error(`${item.slug}: ${e}`); } // stays queued for the details pass
+      }
+    }
+    const pricing = await rpc<Record<string, number>>('refresh_pricing');
+    notes.push(`deals ${pricing.deals ?? 0}`);
+  } catch (e) {
+    errors++;
+    notes.push(String(e).slice(0, 300));
+    throw e;
+  } finally {
+    await rpc('run_finish', { p_run_id: runId, p_errors: errors, p_note: notes.join('; ') || null });
   }
 }
 
