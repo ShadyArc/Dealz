@@ -16,6 +16,19 @@ function TabIcon({ name, focused, tint }: { name: IconName; focused: boolean; ti
   );
 }
 
+/** Deals is the main tab: a raised accent circle in the middle of the bar. */
+function MainTabIcon({ focused }: { focused: boolean }) {
+  return (
+    <View style={{ width: 52, height: 52, borderRadius: 26, marginTop: -14, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: focused ? color.accent : color.accentSoft, borderWidth: 4, borderColor: color.bg }}>
+      <Feather name="tag" size={21} color={focused ? color.onAccent : color.accent} />
+    </View>
+  );
+}
+
+// Deals opens first even though it sits in the middle of the bar.
+export const unstable_settings = { initialRouteName: 'index' };
+
 export default function TabsLayout() {
   const { session, ready } = useAuth();
   const userId = session?.user.id;
@@ -28,6 +41,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      initialRouteName="index"
       screenOptions={{
         headerShown: false,
         tabBarStyle: { backgroundColor: color.bg, borderTopColor: '#1E232B', height: 76, paddingTop: 8, paddingBottom: 14 },
@@ -35,9 +49,10 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: color.textFaint,
         tabBarLabelStyle: { fontFamily: font.bold, fontSize: 11 },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Deals', tabBarIcon: ({ focused }) => <TabIcon name="tag" focused={focused} tint={color.accentSoft} /> }} />
-      <Tabs.Screen name="damaged" options={{ title: 'Damaged', tabBarIcon: ({ focused }) => <TabIcon name="tool" focused={focused} tint={color.damagedSoft} /> }} />
       <Tabs.Screen name="alerts" options={{ title: 'Alerts', tabBarIcon: ({ focused }) => <TabIcon name="bell" focused={focused} tint={color.accentSoft} /> }} />
+      <Tabs.Screen name="shops" options={{ title: 'Shops', tabBarIcon: ({ focused }) => <TabIcon name="shopping-bag" focused={focused} tint={color.accentSoft} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Deals', tabBarIcon: ({ focused }) => <MainTabIcon focused={focused} /> }} />
+      <Tabs.Screen name="damaged" options={{ title: 'Damaged', tabBarIcon: ({ focused }) => <TabIcon name="tool" focused={focused} tint={color.damagedSoft} /> }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: ({ focused }) => <TabIcon name="sliders" focused={focused} tint={color.accentSoft} /> }} />
     </Tabs>
   );
