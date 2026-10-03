@@ -23,6 +23,12 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "dealz"
+    "scheme": "dealz",
+    "extra": {
+      "eas": {
+        "projectId": "5af129af-ddd1-4fd4-9063-0a789226bf5d"
+      }
+    },
+    "owner": "shadyarc"
   }
 }
