@@ -16,7 +16,8 @@ export interface ListItem {
   title: string;
   priceLkr: number | null;
   priceRaw: string;
-  location: string;
+  location: string; // city name
+  locationDistrict: string | null; // resolved from the page's location tree
   details: string; // attribute chips, e.g. "5000 mAh | 5G" (not trusted for identity)
   imageBase: string | null;
   imageIds: string[];
@@ -53,7 +54,8 @@ export interface ListPage {
   districts: LocationNode[]; // top-level locations with child city slugs
 }
 
-function toListItem(a: any, pinned: boolean): ListItem {
+function toListItem(a: any, pinned: boolean, districtOf: Map<string, string>): ListItem {
+  const location = String(a.location ?? '');
   return {
     id: String(a.id),
     slug: String(a.slug),
@@ -61,7 +63,8 @@ function toListItem(a: any, pinned: boolean): ListItem {
     title: String(a.title ?? ''),
     priceLkr: parsePrice(a.price),
     priceRaw: String(a.price ?? ''),
-    location: String(a.location ?? ''),
+    location,
+    locationDistrict: districtOf.get(location.toLowerCase()) ?? null,
     details: String(a.details ?? ''),
     imageBase: a.images?.base_uri ?? null,
     imageIds: Array.isArray(a.images?.ids) ? a.images.ids.map(String) : [],
@@ -106,13 +109,19 @@ export function parseListData(d: any): ListPage {
       id: l.id, slug: l.slug, name: l.name, count: Number(l.count ?? 0),
       children: (l.children ?? []).map((c: number) => locs[String(c)]?.slug).filter(Boolean),
     }));
+  // city / district name -> district name (a district's own name maps to itself)
+  const districtOf = new Map<string, string>();
+  for (const l of Object.values(locs) as any[]) {
+    const parent = l.parentId === -1 ? l : locs[String(l.parentId)];
+    if (l.name && parent?.name) districtOf.set(String(l.name).toLowerCase(), String(parent.name));
+  }
   return {
     ok: true,
     total: data.paginationData?.total ?? 0,
     pageSize: data.paginationData?.pageSize ?? 25,
     activePage: data.paginationData?.activePage ?? 0,
-    ads: (data.ads ?? []).map((a: any) => toListItem(a, false)),
-    topAds: (data.topAds ?? []).map((a: any) => toListItem(a, true)),
+    ads: (data.ads ?? []).map((a: any) => toListItem(a, false, districtOf)),
+    topAds: (data.topAds ?? []).map((a: any) => toListItem(a, true, districtOf)),
     brands,
     conditionCounts,
     districts,

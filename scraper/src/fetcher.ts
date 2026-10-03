@@ -11,8 +11,10 @@ export const USER_AGENT =
 export const MAX_PAGE = 400;
 
 export class BlockedError extends Error {}
+/** 404 / 410: the ad (or page) no longer exists. */
+export class GoneError extends Error {}
 
-export interface FetcherOptions { delayMs?: number; jitterMs?: number; retries?: number; log?: (m: string) => void }
+export interface FetcherOptions { delayMs?: number; jitterMs?: number; retries?: number; timeoutMs?: number; log?: (m: string) => void }
 
 export class Fetcher {
   private last = 0;
@@ -20,12 +22,14 @@ export class Fetcher {
   private delayMs: number;
   private jitterMs: number;
   private retries: number;
+  private timeoutMs: number;
   private log: (m: string) => void;
 
   constructor(o: FetcherOptions = {}) {
     this.delayMs = o.delayMs ?? 2500;
     this.jitterMs = o.jitterMs ?? 1500;
     this.retries = o.retries ?? 3;
+    this.timeoutMs = o.timeoutMs ?? 20000;
     this.log = o.log ?? (() => {});
   }
 
@@ -38,14 +42,19 @@ export class Fetcher {
       this.requests++;
       let res: Response;
       try {
-        res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en' } });
+        res = await fetch(url, {
+          headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en' },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
       } catch (e) {
         if (attempt >= this.retries) throw e;
         this.log(`network error ${url}: ${e}; retrying`);
         await sleep(2000 * 2 ** attempt);
         continue;
       }
+      if (!res.ok) await res.body?.cancel(); // release the connection before throwing / retrying
       if (res.status === 403 || res.status === 429) throw new BlockedError(`${res.status} on ${url}`);
+      if (res.status === 404 || res.status === 410) throw new GoneError(`${res.status} on ${url}`);
       if (res.status >= 500 && attempt < this.retries) {
         this.log(`${res.status} on ${url}; retrying`);
         await sleep(2000 * 2 ** attempt);

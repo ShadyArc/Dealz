@@ -19,7 +19,8 @@ export function sliceLabel(s: Slice): string {
 
 export interface PageResult { slice: Slice; page: number; data: ListPage }
 
-const CAP = MAX_PAGE * 25;
+/** Most ads one slice can expose (ikman's page cap x 25 per page). */
+export const CAP = MAX_PAGE * 25;
 
 export async function* freshPoll(f: Fetcher, pages = 2): AsyncGenerator<PageResult> {
   for (let page = 1; page <= pages; page++) {
@@ -57,10 +58,11 @@ async function* crawlSlice(f: Fetcher, s: Slice, o: BackfillOptions, districts: 
     return;
   }
   o.onSlice?.(s, first.total, 'split');
-  for (const child of children(s, first, districts)) yield* crawlSlice(f, child, o, districts);
+  for (const child of splitSlice(s, first, districts)) yield* crawlSlice(f, child, o, districts);
 }
 
-function children(s: Slice, page: ListPage, districts: LocationNode[]): Slice[] {
+/** Child slices of a slice that is over the cap. Every list page carries the full district tree. */
+export function splitSlice(s: Slice, page: ListPage, districts: LocationNode[] = page.districts): Slice[] {
   if (!s.brand) return page.brands.filter(b => b.count > 0).map(b => ({ ...s, brand: b.key }));
   if (!s.condition) {
     return Object.entries(page.conditionCounts)
