@@ -7,7 +7,7 @@ A personal Android app that shows ikman.lk phone listings priced **below the mar
 | `scraper/` | TypeScript (Node 22 / Deno, no dependencies): ikman page parsing, product identification, defect/replica rules, pricing tiers, polite crawler, CLI |
 | `supabase/migrations/` | Postgres schema (applied to project `erhrfqcbgjjepxiuupdj`) |
 | `app/` | Expo (React Native) app, built in the cloud with EAS |
-| `.github/workflows/` | CI tests, ikman reachability probe, EAS APK build |
+| `.github/workflows/` | Manual-only (Actions unavailable on this account): CI tests, ikman probe, EAS build |
 | `docs/m0-spike-findings.md` | What the M0 spike found about ikman |
 | `docs/OWNER-SETUP.md` | Account steps only the owner can do |
 

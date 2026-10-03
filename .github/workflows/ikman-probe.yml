@@ -2,9 +2,6 @@
 name: ikman probe
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - .github/workflows/ikman-probe.yml
 jobs:
   probe:
     runs-on: ubuntu-latest

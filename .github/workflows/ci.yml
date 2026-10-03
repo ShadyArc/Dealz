@@ -1,7 +1,8 @@
+# Manual only: GitHub Actions is unavailable on this account (billing hold), so tests
+# run in the Claude session before every push instead.
 name: CI
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 jobs:
   scraper-tests:
     runs-on: ubuntu-latest

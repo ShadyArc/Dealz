@@ -1,39 +1,42 @@
 # Owner setup checklist
 
-Claude already did everything that didn't need your accounts. The rest needs you to sign in. **Do steps 0–3 before you leave.** Step 4 is easiest on a laptop. Steps 5–6 can wait.
+Claude already did everything that didn't need your accounts. The rest needs you to sign in. **Step 1 is the only one left before you leave** (step 0 is done). Step 4 is easiest on a laptop. Steps 5–6 can wait.
 
 ## Already done by Claude (no action needed)
 - [x] M0 spike: ikman is reachable from the Claude cloud session and from Supabase. See `docs/m0-spike-findings.md`.
 - [x] Supabase project **ikman-deals** created (org ArkDevs, region ap-south-1 Mumbai, free plan): `https://erhrfqcbgjjepxiuupdj.supabase.co`
 - [x] Database schema applied (listings, products, price_stats, price_history, devices, notifications_sent, app_settings, scrape_runs, …) with RLS; pg_cron and pg_net enabled.
-- [x] Scraper code, taxonomy, defect rules, pricing engine, and 26 passing tests. GitHub Actions runs them on every push.
-- [x] Expo app skeleton (`app/`), `eas.json` with an APK `preview` profile, and an **"EAS build"** GitHub workflow, so APKs are built in the cloud from your phone.
+- [x] Scraper code, taxonomy, defect rules, pricing engine, and 26 passing tests.
+- [x] Expo app skeleton (`app/`), `eas.json` with an APK `preview` profile. APKs are built in the cloud with EAS, triggered from the Claude session.
 - [x] Claude's network access: nothing to change. ikman, Supabase, npm and GitHub all work from this environment.
 
-## 0. Make the GitHub repo private (1 min, required)
-ShadyArc/Dealz must be **private**: test fixtures include real ad descriptions and shop names, and Firebase config will live here. Go to GitHub → repo → **Settings → General → Danger zone → Change visibility → Private**. Claude can't do this step; the GitHub proxy blocks settings changes.
+## 0. Make the GitHub repo private ✅ done
+Keep ShadyArc/Dealz private: test fixtures include real ad descriptions and shop names, and Firebase config will live here.
 
-## 1. Expo token → GitHub secret (≈5 min, works on a phone)
+## GitHub Actions: not needed
+GitHub Actions is blocked on this account ("invalid payment method – authorization hold failed"). **You don't need to add a card.** Everything runs without it:
+- APK builds: Claude runs `eas build` directly from the Claude cloud session, which can reach expo.dev.
+- Backfill and 5-minute polling: Supabase Edge Functions plus pg_cron, crawling in small chunks per run.
+- Tests: Claude runs them before every push.
+The workflows in `.github/workflows/` are now manual-only, so they no longer send failure emails, and they'll work if Actions is ever enabled.
+
+## 1. Expo token → Claude environment variable (≈5 min, works on a phone)
 1. Sign up or log in at https://expo.dev.
-2. Avatar → **Account settings → Access tokens → Create token** (name it `github-actions`). Copy it.
-3. GitHub → repo **ShadyArc/Dealz → Settings → Secrets and variables → Actions → New repository secret**. Name: `EXPO_TOKEN`, value: the token.
+2. Avatar → **Account settings → Access tokens → Create token** (name it `claude`). Copy it.
+3. In the Claude app, open this session's **cloud environment menu (title bar) → Edit**. Add an environment variable named **`EXPO_TOKEN`** with the token as its value. Don't paste the token into the chat.
+4. Start a new session (environment variables are picked up at session start) and ask Claude to "run the first EAS build". Claude links the EAS project, starts the build and gives you the install link.
 
-## 2. First APK build (≈15 min wait, works on a phone)
-1. GitHub → **Actions → "EAS build" → Run workflow**, choosing the branch `claude/laptop-only-tasks-faojdg` (or `main` after merging) and profile `preview`.
-2. On the first run it creates the EAS project and commits the project id to `app/app.json`.
-3. The build itself runs on expo.dev. When it finishes, open the build page on your phone and install the APK.
-4. On the phone: allow **Install unknown apps** for your browser, and accept the Play Protect prompt.
+## 2. Install the APK (when the build finishes, ≈15 min)
+Open the build link on your phone and install. Allow **Install unknown apps** for your browser, and accept the Play Protect prompt.
 
-## 3. Supabase keys → GitHub secrets (≈3 min)
-The backfill runs on GitHub Actions and writes to Supabase, so it needs the server key:
-1. https://supabase.com/dashboard/project/erhrfqcbgjjepxiuupdj/settings/api-keys → copy the **secret / service_role** key. Never put it in the app.
-2. Add GitHub secrets: `SUPABASE_URL` = `https://erhrfqcbgjjepxiuupdj.supabase.co` and `SUPABASE_SERVICE_ROLE_KEY` = that key.
+## 3. Supabase keys: nothing to do
+Edge Functions get the service key automatically, and Claude manages the database through the Supabase connector. Never put the service/secret key in the app or the repo.
 
 ## 4. Firebase for push notifications (≈15 min, easier on a laptop)
 1. https://console.firebase.google.com → **Add project** (e.g. `dealz`; Analytics off is fine).
 2. **Add app → Android**, package name **`com.shadyarc.dealz`** (must match exactly). Download `google-services.json`. You can paste its contents to Claude in chat; it is not secret-grade, but keep the repo private.
 3. Firebase → Project settings → **Service accounts → Generate new private key** (a JSON file). This one IS secret: don't paste it into chat or the repo.
-4. expo.dev → your project **dealz → Credentials → Android → com.shadyarc.dealz → FCM V1 service account key → Upload** that JSON.
+4. expo.dev → your project **dealz** (exists after the first build) **→ Credentials → Android → com.shadyarc.dealz → FCM V1 service account key → Upload** that JSON.
 
 ## 5. Anthropic API key for the LLM defect pass (later, M6)
 https://console.anthropic.com → API keys → create one, with a monthly spend limit. Add it as a Supabase Edge Function secret named `ANTHROPIC_API_KEY`: Dashboard → Edge Functions → Secrets.
