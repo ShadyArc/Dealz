@@ -30,6 +30,8 @@ export interface FeedAd {
   pct_below_median: number | null;
   defect_severity: 'minor' | 'major' | 'critical' | null;
   defect_reasons: string[];
+  /** not faults: "display replaced", "battery health 86%", "no box" (AI or keyword pass) */
+  soft_notes: string[];
   is_locked: boolean;
   median: number | null;
   sample_size: number | null;
@@ -37,7 +39,7 @@ export interface FeedAd {
 
 const FEED_COLS =
   'id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
-  'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,is_locked,median,sample_size';
+  'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,soft_notes,is_locked,median,sample_size';
 
 export interface FeedFilters {
   district: string | null;

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { FeedCard } from '../lib/api';
-import { ago, pctAndRs, photoUrl, rs, rsGap } from '../lib/format';
+import { ago, pctAndRs, photoUrl, rs, rsGap, screenReplaced } from '../lib/format';
 import { color, font, radius } from '../theme';
 import { TierBadge, Txt } from './ui';
 
@@ -55,6 +55,9 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
             )}
             {ad.condition === 'new' && (
               <View style={styles.newTag}><Txt style={styles.newText}>Listed as Brand New</Txt></View>
+            )}
+            {screenReplaced(ad.soft_notes) && (
+              <View style={styles.newTag}><Txt style={styles.newText}>Screen replaced</Txt></View>
             )}
           </View>
           <Txt style={styles.title} numberOfLines={2}>{ad.title}</Txt>

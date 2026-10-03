@@ -45,3 +45,8 @@ export function humanize(key: string | null | undefined): string {
   if (!key) return '';
   return key.split('-').map(w => (/\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ');
 }
+
+/** Screen / display replaced, from the ad's notes ("display replaced", "screen changed", "LCD replacement"). */
+export function screenReplaced(notes: string[] | null | undefined): boolean {
+  return (notes ?? []).some(n => /\b(screen|display|lcd|oled|panel)\b.*\b(replac|chang)|\b(replac|chang)\w*\b.*\b(screen|display|lcd|oled|panel)\b/i.test(n));
+}
