@@ -3,7 +3,9 @@
 //   1. schema.org data in the page (JSON-LD Product / ProductGroup with variants), which most
 //      shops publish for Google;
 //   2. WooCommerce product pages (variations in data-product_variations, or a simple product's
-//      price block), for Woo shops that block the Store API.
+//      price block), for Woo shops that block the Store API;
+//   3. Shopify product pages (the variant list every Shopify page carries), for Shopify shops
+//      whose products.json is throttled.
 // Output is the same RawShopItem the feed readers produce, so matching (shops.ts) is shared.
 
 import type { RawShopItem } from './shops.ts';
@@ -156,8 +158,56 @@ export function wooPageItems(html: string, url: string): RawShopItem[] {
   return [{ extId: id, name, attrs: '', url, image, price, inStock: stock !== 'out-of-stock' }];
 }
 
+// ---- 3. Shopify product page ---------------------------------------------------------------
+
+/** The JSON object literal that starts at `from` (balanced braces, strings respected). */
+function objectAt(text: string, from: number): unknown {
+  let depth = 0, inStr = false, esc = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      try { return JSON.parse(text.slice(from, i + 1)); } catch { return null; }
+    }
+  }
+  return null;
+}
+
+export function shopifyPageItems(html: string, url: string): RawShopItem[] {
+  const at = html.indexOf('var meta = {');
+  if (at < 0) return [];
+  const meta = objectAt(html, html.indexOf('{', at)) as { product?: { variants?: Node[] } } | null;
+  const variants = meta?.product?.variants ?? [];
+  if (!variants.length) return [];
+  // stock per variant: themes publish it in a data-variants / product JSON script; else the JSON-LD
+  const stock = new Map<string, boolean>();
+  for (const m of html.matchAll(/<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let j: unknown;
+    try { j = JSON.parse(m[1]); } catch { continue; }
+    const list = Array.isArray(j) ? j : (j as { variants?: unknown[] })?.variants;
+    for (const v of (Array.isArray(list) ? list : []) as Node[]) if (v?.id != null && typeof v.available === 'boolean') stock.set(String(v.id), v.available);
+  }
+  const ld = jsonLdNodes(html).find(n => isType(n, 'Product'));
+  const ldOffers = [ld?.offers].flat().filter(Boolean) as Node[];
+  const allOut = ldOffers.length > 0 && ldOffers.every(o => !inStock(o));
+  const image = html.match(/property="og:image" content="([^"]+)"/)?.[1] ?? null;
+  return variants.filter(v => Number(v.price) > 0).map(v => ({
+    extId: String(v.id),
+    name: String(v.name ?? '').trim(),           // "iPhone 15 - Blue / 128GB / Gnext": options included
+    attrs: '',
+    url: `${url.split('?')[0]}?variant=${v.id}`,
+    image,
+    price: Number(v.price) / 100,                  // Shopify prices are in cents
+    inStock: stock.get(String(v.id)) ?? !allOut,
+  }));
+}
+
 /** Everything sellable on a product page; empty for pages that aren't products. */
 export function productPageItems(html: string, url: string): RawShopItem[] {
+  const shopify = shopifyPageItems(html, url);
+  if (shopify.length) return shopify;
   const ld = jsonLdItems(html, url);
   return ld.length ? ld : wooPageItems(html, url);
 }

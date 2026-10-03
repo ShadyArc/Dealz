@@ -77,3 +77,19 @@ test('WooCommerce page: simple product, sale price, ignoring the header mini car
 test('pages that are not products give nothing', () => {
   assert.deepEqual(productPageItems('<html><h1>Blog post</h1></html>', 'u'), []);
 });
+
+test('Shopify page: variants from the page script, stock from the theme JSON, prices in cents', () => {
+  const meta = { product: { id: 1, variants: [
+    { id: 11, price: 31290000, name: 'iPhone 15 - Blue / 128GB / Gnext', public_title: 'Blue / 128GB / Gnext' },
+    { id: 12, price: 35990000, name: 'iPhone 15 - Blue / 256GB / Gnext', public_title: 'Blue / 256GB / Gnext' },
+  ] } };
+  const html = `<script>var meta = ${JSON.stringify(meta)};\nfor (var attr in meta) {}</script>
+    <script type="application/json" data-variants>${JSON.stringify([{ id: 11, available: true }, { id: 12, available: false }])}</script>`;
+  const items = productPageItems(html, 'https://f.lk/products/iphone-15?x=1');
+  assert.equal(items.length, 2);
+  assert.deepEqual(items.map(i => [i.price, i.inStock, i.url]), [
+    [312900, true, 'https://f.lk/products/iphone-15?variant=11'],
+    [359900, false, 'https://f.lk/products/iphone-15?variant=12'],
+  ]);
+  assert.equal(items[1].name, 'iPhone 15 - Blue / 256GB / Gnext');
+});
