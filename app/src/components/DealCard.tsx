@@ -44,6 +44,11 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
                 <Txt style={[styles.sevText, { color: SEVERITY[ad.defect_severity].fg }]}>{SEVERITY[ad.defect_severity].label}</Txt>
               </View>
             )}
+            {ad.feed === 'none' && pct != null && (
+              <View style={styles.plain}>
+                <Txt style={styles.plainText}>{pct > 0 ? `${pct.toFixed(0)}% below market` : pct < 0 ? `${Math.abs(pct).toFixed(0)}% above market` : 'at market'}</Txt>
+              </View>
+            )}
             {ad.condition === 'new' && (
               <View style={styles.newTag}><Txt style={styles.newText}>Listed as Brand New</Txt></View>
             )}
@@ -94,6 +99,8 @@ const styles = StyleSheet.create({
   susText: { fontSize: 12, fontFamily: font.heavy, color: color.warn },
   sev: { height: 22, paddingHorizontal: 8, borderRadius: radius.sm, borderWidth: 1, justifyContent: 'center' },
   sevText: { fontSize: 12, fontFamily: font.heavy },
+  plain: { height: 22, paddingHorizontal: 7, borderRadius: 6, backgroundColor: color.surface2, justifyContent: 'center' },
+  plainText: { fontSize: 11, fontFamily: font.bold, color: color.textMuted },
   newTag: { height: 22, paddingHorizontal: 7, borderRadius: 6, borderWidth: 1, borderColor: '#3B4452', justifyContent: 'center' },
   newText: { fontSize: 11, fontFamily: font.bold, color: color.textMuted },
   title: { fontSize: 14, fontFamily: font.semibold, lineHeight: 18, color: color.textSoft },

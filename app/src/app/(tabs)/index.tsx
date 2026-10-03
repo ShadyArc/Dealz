@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FeedList } from '../../components/FeedList';
 import { FilterChips } from '../../components/FilterChips';
-import { Segmented, Txt } from '../../components/ui';
+import { IconButton, Segmented, Txt } from '../../components/ui';
 import { fetchHealth, fetchTierCounts } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
@@ -32,12 +32,15 @@ export default function DealsScreen() {
 
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
-      <View>
-        <Txt style={styles.h1} accessibilityRole="header">Deals</Txt>
-        <Txt style={styles.sub}>
-          {counts.all != null ? `${counts.all} used phones below market` : 'Loading…'}
-          {lastCheck ? ` · checked ${ago(lastCheck)}` : ''}
-        </Txt>
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Txt style={styles.h1} accessibilityRole="header">Deals</Txt>
+          <Txt style={styles.sub}>
+            {counts.all != null ? `${counts.all} used phones below market` : 'Loading…'}
+            {lastCheck ? ` · checked ${ago(lastCheck)}` : ''}
+          </Txt>
+        </View>
+        <IconButton icon="search" label="Search phones" onPress={() => router.push('/search')} />
       </View>
       <FilterChips />
       <Segmented label="Deal level" value={tier} onChange={setTier} accent={color.text} onAccent={color.bg}
@@ -62,6 +65,7 @@ export default function DealsScreen() {
 
 const styles = StyleSheet.create({
   header: { gap: 14, paddingBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   h1: { fontSize: 30, fontFamily: font.heavy, letterSpacing: -0.6 },
   sub: { fontSize: 13, color: color.textFaint, marginTop: 2 },
   warn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.warnBg, borderWidth: 1, borderColor: color.warnLine },

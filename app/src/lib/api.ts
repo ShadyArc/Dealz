@@ -4,6 +4,8 @@
 import { supabase } from './supabase';
 
 export type Feed = 'deals' | 'suspicious' | 'damaged';
+/** listing_search also returns ads that are in no feed (priced normally, or no market yet) */
+export type AnyFeed = Feed | 'none';
 export type Sort = 'best' | 'newest' | 'price';
 
 export interface FeedAd {
@@ -23,7 +25,7 @@ export interface FeedAd {
   image_base: string | null;
   image_ids: string[];
   first_seen_at: string;
-  feed: Feed;
+  feed: AnyFeed;
   tier: string | null;
   pct_below_median: number | null;
   defect_severity: 'minor' | 'major' | 'critical' | null;
@@ -97,6 +99,35 @@ export function groupReposts(ads: FeedAd[]): FeedCard[] {
     else out[at].more++;
   }
   return out;
+}
+
+/** Search words as typed: lower-cased, symbols dropped ("iPhone13Pro 256GB" -> ["iphone13pro", "256gb"]). */
+export function searchWords(q: string): string[] {
+  return q.toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6);
+}
+
+/**
+ * Title regex for one word: starts at a word boundary, allows a space where letters meet digits
+ * ("iphone13pro" ~ "iPhone 13 Pro", "256gb" ~ "256 GB"), and a word ending in a digit must end
+ * there ("8" matches "Pixel 8", not "128GB" or "8GB").
+ */
+export function wordPattern(w: string): string {
+  const body = w.replace(/\+/g, '\\+').replace(/([a-z])(?=\d)|(\d)(?=[a-z])/g, '$1$2\\s*');
+  return `\\m${body}${/\d$/.test(w) ? '\\M' : ''}`;
+}
+
+export async function searchAds(q: string, opts: { dealsOnly: boolean; sort: Sort; offset: number }) {
+  const words = searchWords(q);
+  if (!words.length) return [];
+  let r: any = supabase.from('listing_search').select(FEED_COLS);
+  for (const w of words) r = r.filter('title', 'imatch', wordPattern(w));
+  if (opts.dealsOnly) r = r.eq('feed', 'deals');
+  if (opts.sort === 'newest') r = r.order('first_seen_at', { ascending: false });
+  else if (opts.sort === 'price') r = r.order('price_lkr', { ascending: true, nullsFirst: false });
+  else r = r.order('pct_below_median', { ascending: false, nullsFirst: false });
+  const { data, error } = await r.order('id').range(opts.offset, opts.offset + PAGE - 1);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FeedAd[];
 }
 
 export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
