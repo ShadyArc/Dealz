@@ -59,6 +59,16 @@ export default function AlertsScreen() {
             <Switch value={on} onValueChange={v => save({ enabled: v })} accessibilityLabel="New-deal alerts"
               trackColor={{ true: color.accent, false: color.lineStrong }} thumbColor={color.text} />
           </View>
+          <Txt style={styles.label}>Send them</Txt>
+          <Segmented label="When alerts arrive" value={prefs.timing ?? 'instant'} accent={color.accent} onAccent={color.onAccent}
+            items={[{ key: 'instant', label: 'Instantly' }, { key: '15m', label: '15 min' }, { key: '1h', label: 'Hourly' }, { key: 'daily', label: 'Daily' }]}
+            onChange={k => save({ timing: k as NotificationPrefs['timing'] })} />
+          <Txt style={styles.small}>
+            {prefs.timing === '15m' ? 'New deals are bundled and sent at most every 15 minutes.'
+              : prefs.timing === '1h' ? 'New deals are bundled and sent at most once an hour.'
+              : prefs.timing === 'daily' ? "One roundup a day at 7 PM with that day's deals."
+              : 'An alert as soon as a deal is posted (several at once come as one summary).'}
+          </Txt>
           <Txt style={styles.label}>Alert me for</Txt>
           <Segmented label="Lowest deal level to alert for" value={String(minTier)} accent={color.accent} onAccent={color.onAccent}
             items={[...tiers].reverse().map((t, i, all) => ({ key: t.name, label: i === all.length - 1 ? `${t.name} only` : `${t.name}+` }))}

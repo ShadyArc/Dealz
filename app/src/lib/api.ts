@@ -211,6 +211,8 @@ export interface NotificationPrefs {
   priceDrops?: boolean;
   includeSuspicious?: boolean;
   includeDamaged?: boolean;
+  /** when alerts arrive: at once, bundled every 15 min / hour, or a daily roundup at 7 pm */
+  timing?: 'instant' | '15m' | '1h' | 'daily';
 }
 
 /** Deals in the last 24 h that these alert settings would have sent (new ads only, like the server). */
