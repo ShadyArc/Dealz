@@ -98,7 +98,8 @@ export function listRow(it: ListItem, tax: Taxonomy): ListRow {
     title: it.title,
     price_lkr: it.priceLkr,
     price_raw: it.priceRaw,
-    location_city: it.location || null,
+    // List pages name only the district for most ads; the town comes from the ad page.
+    location_city: it.location && it.location !== it.locationDistrict ? it.location : null,
     location_district: it.locationDistrict,
     is_member: it.isMember,
     is_auth_dealer: it.isAuthDealer,

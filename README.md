@@ -36,4 +36,5 @@ The Edge Function is deployed from `supabase/functions/crawl/index.ts` plus `scr
 - [x] **M0** spike: done (see findings)
 - [x] **M1** backfill runs on Supabase: pg_cron ticks every minute, the `crawl` Edge Function crawls ~45 s per tick (brand → condition → district → city slices), writing listings, products, taxonomy and price history. After the backfill, ad pages are fetched every 2nd minute (~8k/day) for descriptions, storage and defect checks. Weekly re-backfill on Monday 03:07 (Sri Lanka); ads it misses get re-checked and marked removed if gone.
 - [x] **M2** pricing engine live in Postgres, refreshed every 10 min: used-phone market prices (one sample per shop), deal / suspicious / damaged tiers from `app_settings`, `deal_review` view for sanity checks. See [`docs/m2-pricing.md`](docs/m2-pricing.md).
+- [x] Location filter backend: every ad has its district (town once its ad page is read); `location_options` view feeds the picker; default filter in `app_settings.feed_defaults.districts/towns`, alert filter in `notification_prefs.districts`.
 - [ ] M3 poll Edge Function + pg_cron · [ ] M4 app UI (design previews first) · [ ] M5 push · [ ] M6 LLM pass

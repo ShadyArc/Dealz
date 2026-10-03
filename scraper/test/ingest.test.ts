@@ -17,6 +17,8 @@ test('page rows: unique ads with identity, classification and district', () => {
   const withModel = rows.filter(r => r.model).length;
   assert.ok(withModel / rows.length > 0.85, `only ${withModel}/${rows.length} identified`);
   assert.ok(rows.filter(r => r.location_district).length / rows.length > 0.9, 'districts not resolved');
+  // a district name is not a town: the town is left for the ad page
+  for (const r of rows) assert.notEqual(r.location_city, r.location_district);
   for (const r of rows) {
     assert.ok(Array.isArray(r.defect_reasons) && Array.isArray(r.image_ids));
     assert.ok(['new', 'used', 'refurbished', 'unknown'].includes(r.condition));
@@ -32,6 +34,7 @@ test('detail rows never carry seller contact data', () => {
     assert.ok(!/contactCard|phoneNumbers/i.test(json), f);
     assert.equal(row.id, ad.id);
     assert.equal(typeof row.description, 'string');
+    assert.ok(row.location_city && row.location_district, `${f}: town and district from the ad page`);
   }
 });
 
