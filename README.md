@@ -5,7 +5,8 @@ A personal Android app that shows ikman.lk phone listings priced **below the mar
 | Path | What |
 |---|---|
 | `scraper/` | TypeScript (Node 22 / Deno, no dependencies): ikman page parsing, product identification, defect/replica rules, pricing tiers, polite crawler, CLI |
-| `supabase/migrations/` | Postgres schema (applied to project `erhrfqcbgjjepxiuupdj`) |
+| `supabase/migrations/` | Postgres schema, ingest functions and pg_cron jobs (applied to project `erhrfqcbgjjepxiuupdj`) |
+| `supabase/functions/crawl/` | Edge Function: one cron tick of backfill or ad-page crawling (imports `scraper/src`) |
 | `app/` | Expo (React Native) app, built in the cloud with EAS |
 | `.github/workflows/` | Manual-only (Actions unavailable on this account): CI tests, ikman probe, EAS build |
 | `docs/m0-spike-findings.md` | What the M0 spike found about ikman |
@@ -21,8 +22,17 @@ node src/cli.ts taxonomy                   # refresh brand -> model list (taxono
 node src/cli.ts backfill --out ../data/backfill.jsonl
 ```
 
+## Backfill: how to check on it (SQL editor)
+```sql
+select id, kind, status, pages, ads_seen, ads_new, errors, note from scrape_runs order by id desc limit 5;
+select status, count(*), sum(total) from backfill_slices group by status;  -- queue of the running backfill
+select * from crawl_lock;                                                  -- paused_until is set after a 403/429
+select public.backfill_start();                                            -- start a backfill now
+```
+The Edge Function is deployed from `supabase/functions/crawl/index.ts` plus `scraper/src/*.ts` (same relative paths), with JWT verification off: it checks the `x-crawl-secret` header against the Vault secret `crawl_cron_secret`.
+
 ## Status
 - [x] **M0** spike: done (see findings)
-- [~] **M1** schema applied, crawler and slicing done. Next: DB writer and the backfill job on GitHub Actions.
+- [x] **M1** backfill runs on Supabase: pg_cron ticks every minute, the `crawl` Edge Function crawls ~45 s per tick (brand → condition → district → city slices), writing listings, products, taxonomy and price history. After the backfill, ad pages are fetched every 2nd minute (~8k/day) for descriptions, storage and defect checks. Weekly re-backfill on Monday 03:07 (Sri Lanka); ads it misses get re-checked and marked removed if gone.
 - [~] **M2** pricing and defect rules done and tested. Next: stats job and a review CSV.
 - [ ] M3 poll Edge Function + pg_cron · [ ] M4 app UI (design previews first) · [ ] M5 push · [ ] M6 LLM pass
