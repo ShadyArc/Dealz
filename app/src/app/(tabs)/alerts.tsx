@@ -52,7 +52,7 @@ export default function AlertsScreen() {
       <PhoneStatus />
 
       <View style={styles.group}>
-        <SectionTitle>New-deal alerts</SectionTitle>
+        <SectionTitle>When</SectionTitle>
         <Card style={{ gap: 12 }}>
           <View style={styles.line}>
             <Txt style={styles.label}>Alerts on</Txt>
@@ -69,7 +69,13 @@ export default function AlertsScreen() {
               : prefs.timing === 'daily' ? "One roundup a day at 7 PM with that day's deals."
               : 'An alert as soon as a deal is posted (several at once come as one summary).'}
           </Txt>
-          <Txt style={styles.label}>Alert me for</Txt>
+        </Card>
+      </View>
+
+      <View style={styles.group}>
+        <SectionTitle>What to alert for</SectionTitle>
+        <Card style={{ gap: 12 }}>
+          <Txt style={styles.label}>Deal level</Txt>
           <Segmented label="Lowest deal level to alert for" value={String(minTier)} accent={color.accent} onAccent={color.onAccent}
             items={[...tiers].reverse().map((t, i, all) => ({ key: t.name, label: i === all.length - 1 ? `${t.name} only` : `${t.name}+` }))}
             onChange={k => save({ minTier: k })} />
@@ -79,7 +85,7 @@ export default function AlertsScreen() {
                 : 'Alerts are off.'}
             </Txt>
           )}
-          <View style={styles.line}>
+          <View style={[styles.line, styles.divider]}>
             <View style={{ flex: 1 }}>
               <Txt style={styles.label}>Price drops</Txt>
               <Txt style={styles.small}>When a seller cuts the price and it becomes a deal at your level</Txt>
@@ -114,7 +120,6 @@ export default function AlertsScreen() {
         </View>
         <Txt style={styles.small}>
           {chosen.length ? `Alerts only for ads in ${chosen.join(', ')}.` : 'Pick districts to only get alerts for ads near you.'}
-          {volume != null && on ? ` About ${volume} a day with your settings.` : ''}
         </Txt>
       </View>
 
@@ -213,6 +218,7 @@ const styles = StyleSheet.create({
   statusText: { flex: 1, fontSize: 14, lineHeight: 20, color: color.textSoft },
   group: { gap: 8 },
   line: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  divider: { borderTopWidth: 1, borderTopColor: '#1E232B', paddingTop: 12 },
   label: { fontSize: 15, fontFamily: font.semibold },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

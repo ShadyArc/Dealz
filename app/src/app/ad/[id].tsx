@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MarketBar } from '../../components/MarketBar';
 import { Button, Card, Empty, TierBadge, Txt } from '../../components/ui';
 import { type AdDetail, fetchAd, type Market } from '../../lib/api';
-import { ago, humanize, photoUrl, rs, rsGap } from '../../lib/format';
+import { ago, cleanTitle, humanize, photoUrl, rs, rsGap } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
 import { color, font, radius } from '../../theme';
 
@@ -78,7 +78,7 @@ export default function AdScreen() {
             {ad.feed === 'suspicious' && pct != null && (
               <View style={styles.sus}><Txt style={styles.susText}>Suspicious · {pct.toFixed(1)}%{rsGap(market?.median, ad.price_lkr) ? ` (${rsGap(market?.median, ad.price_lkr)})` : ''} below market</Txt></View>
             )}
-            <Txt style={styles.title} accessibilityRole="header">{ad.title}</Txt>
+            <Txt style={styles.title} accessibilityRole="header">{cleanTitle(ad.title)}</Txt>
             <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
             <Txt style={styles.meta}>
               {[place, ad.shop_name ? `${ad.shop_name} (shop)` : 'Private seller', ad.posted_at ? `posted ${ago(ad.posted_at)}` : `seen ${ago(ad.first_seen_at)}`].filter(Boolean).join(' · ')}
@@ -87,7 +87,7 @@ export default function AdScreen() {
 
           {market && ad.price_lkr != null ? (
             <Card style={{ gap: 12 }}>
-              <View style={styles.between}>
+              <View style={{ gap: 2 }}>
                 <Txt style={styles.cardTitle}>Usual price for a used {market.label}</Txt>
                 <Txt style={styles.cardValue}>{rs(market.median)}</Txt>
               </View>
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: color.textFaint },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
   cardTitle: { fontSize: 13, fontFamily: font.bold, color: color.textMuted, flexShrink: 1 },
-  cardValue: { fontSize: 15, fontFamily: font.heavy },
+  cardValue: { fontSize: 24, fontFamily: font.heavy, letterSpacing: -0.4 },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
   check: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   checkText: { flex: 1, fontSize: 14, lineHeight: 20 },

@@ -50,3 +50,15 @@ export function humanize(key: string | null | undefined): string {
 export function screenReplaced(notes: string[] | null | undefined): boolean {
   return (notes ?? []).some(n => /\b(screen|display|lcd|oled|panel)\b.*\b(replac|chang)|\b(replac|chang)\w*\b.*\b(screen|display|lcd|oled|panel)\b/i.test(n));
 }
+
+/** 36.4 -> "36%" (badges: whole numbers read faster) */
+export function pctShort(pct: number): string {
+  return `${Math.round(Math.abs(pct))}%`;
+}
+
+/** ikman titles end in "(Used)" / "(Brand New)"; the card already shows the condition. */
+export function cleanTitle(title: string): string {
+  return title.replace(/\s*\((used|brand new|new|refurbished|reconditioned)\)\s*$/i, '')
+    .replace(/(\D)\s+GB\b/gi, '$1') // "iPhone 11 GB" when the seller left storage blank
+    .trim();
+}

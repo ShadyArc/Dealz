@@ -82,6 +82,7 @@ export async function fetchDeviceStatus(token: string) {
 /** Tapping an alert opens the ad (or the Deals tab for a summary alert). Mount inside the navigator. */
 export function useAlertTaps() {
   useEffect(() => {
+    if (Platform.OS === 'web') return; // browser previews have no notifications
     const open = (r: Notifications.NotificationResponse | null) => {
       if (!r) return;
       const data = r.notification.request.content.data as { id?: string } | undefined;

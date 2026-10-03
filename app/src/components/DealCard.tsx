@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { FeedCard } from '../lib/api';
-import { ago, pctAndRs, photoUrl, rs, rsGap, screenReplaced } from '../lib/format';
+import { ago, cleanTitle, pctShort, photoUrl, rs, screenReplaced } from '../lib/format';
 import { color, font, radius } from '../theme';
 import { TierBadge, Txt } from './ui';
 
@@ -15,15 +15,15 @@ const SEVERITY: Record<string, { label: string; bg: string; fg: string; border?:
 };
 
 /** tierRank: 0 = strictest tier (orange), 1 = next (green), 2+ = outlined. */
-export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }: {
+export const DealCard = memo(function DealCard({ card, tierRank }: {
   card: FeedCard; tierRank: (tier: string | null) => number; basis?: 'low' | 'typical';
 }) {
-  const basisLabel = basis === 'low' ? 'working from' : 'market';
   const { ad, more } = card;
   const img = photoUrl(ad.image_base, ad.slug, ad.image_ids[0]);
   const place = ad.location_city ? `${ad.location_city}, ${ad.location_district}` : ad.location_district;
   const seller = ad.shop_name ?? 'Private';
   const pct = ad.pct_below_median;
+  const gap = ad.median != null && ad.price_lkr != null ? ad.median - ad.price_lkr : null;
 
   return (
     <Pressable onPress={() => router.push(`/ad/${ad.id}`)} accessibilityRole="button"
@@ -39,10 +39,10 @@ export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }
         <View style={styles.body}>
           <View style={styles.badges}>
             {ad.feed === 'deals' && ad.tier && (
-              <TierBadge tier={ad.tier} rank={tierRank(ad.tier)} label={`${ad.tier} · ${pctAndRs(pct, ad.median, ad.price_lkr)}`} />
+              <TierBadge tier={ad.tier} rank={tierRank(ad.tier)} label={pct != null ? `${ad.tier} · ${pctShort(pct)} off` : ad.tier} />
             )}
             {ad.feed === 'suspicious' && pct != null && (
-              <View style={styles.susBadge}><Txt style={styles.susText}>{pctAndRs(pct, ad.median, ad.price_lkr)}</Txt></View>
+              <View style={styles.susBadge}><Txt style={styles.susText}>Suspicious · {pctShort(pct)} off</Txt></View>
             )}
             {ad.feed === 'damaged' && ad.defect_severity && (
               <View style={[styles.sev, { backgroundColor: SEVERITY[ad.defect_severity].bg, borderColor: SEVERITY[ad.defect_severity].border ?? 'transparent' }]}>
@@ -51,9 +51,7 @@ export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }
             )}
             {ad.feed === 'none' && pct != null && (
               <View style={styles.plain}>
-                <Txt style={styles.plainText}>
-                  {pct === 0 ? 'at market' : `${Math.abs(pct).toFixed(0)}%${rsGap(ad.median, ad.price_lkr) ? ` (${rsGap(ad.median, ad.price_lkr)})` : ''} ${pct > 0 ? 'below' : 'above'} market`}
-                </Txt>
+                <Txt style={styles.plainText}>{Math.round(pct) === 0 ? 'Usual price' : `${pctShort(pct)} ${pct > 0 ? 'under' : 'over'} usual`}</Txt>
               </View>
             )}
             {ad.condition === 'new' && (
@@ -63,13 +61,14 @@ export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }
               <View style={styles.newTag}><Txt style={styles.newText}>Screen replaced</Txt></View>
             )}
           </View>
-          <Txt style={styles.title} numberOfLines={2}>{ad.title}</Txt>
-          <View style={styles.priceRow}>
-            <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
-            {ad.feed === 'damaged' && pct != null
-              ? <Txt style={[styles.market, { color: color.damaged, fontFamily: font.bold }]}>{pctAndRs(pct, ad.median, ad.price_lkr)}</Txt>
-              : ad.median != null && <Txt style={styles.market}>{basisLabel} {rs(ad.median)}</Txt>}
-          </View>
+          <Txt style={styles.title} numberOfLines={2}>{cleanTitle(ad.title)}</Txt>
+          <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
+          {gap != null && gap > 0 && ad.median != null && (
+            <Txt style={styles.market} numberOfLines={1}>
+              <Txt style={[styles.save, ad.feed === 'damaged' && { color: color.damaged }]}>Save {rs(gap)}</Txt>
+              {` · vs ${rs(ad.median)}`}
+            </Txt>
+          )}
         </View>
       </View>
       {ad.feed !== 'damaged' && ad.defect_reasons.length > 0 && (
@@ -87,7 +86,6 @@ export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }
           {ad.defect_reasons.slice(0, 3).map(r => (
             <View key={r} style={styles.reason}><Txt style={styles.reasonText}>{r}</Txt></View>
           ))}
-          {ad.median != null && <Txt style={styles.meta}>working ones {rs(ad.median)}</Txt>}
         </View>
       )}
       <View style={styles.footer}>
@@ -114,9 +112,9 @@ const styles = StyleSheet.create({
   newTag: { height: 22, paddingHorizontal: 7, borderRadius: 6, borderWidth: 1, borderColor: '#3B4452', justifyContent: 'center' },
   newText: { fontSize: 11, fontFamily: font.bold, color: color.textMuted },
   title: { fontSize: 14, fontFamily: font.semibold, lineHeight: 18, color: color.textSoft },
-  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
-  price: { fontSize: 22, fontFamily: font.heavy, letterSpacing: -0.4 },
+  price: { fontSize: 22, fontFamily: font.heavy, letterSpacing: -0.4, marginTop: 2 },
   market: { fontSize: 12, color: color.textFaint },
+  save: { fontSize: 12, fontFamily: font.bold, color: color.great },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   reason: { height: 24, paddingHorizontal: 8, borderRadius: radius.sm, backgroundColor: color.photo, justifyContent: 'center' },
   reasonText: { fontSize: 12, fontFamily: font.semibold, color: color.textMuted },

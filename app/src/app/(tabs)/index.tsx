@@ -36,7 +36,7 @@ export default function DealsScreen() {
         <View style={{ flex: 1 }}>
           <Txt style={styles.h1} accessibilityRole="header">Deals</Txt>
           <Txt style={styles.sub}>
-            {counts.all != null ? `${counts.all} used phones below market` : 'Loading…'}
+            {counts.all != null ? `${counts.all} deal${counts.all === 1 ? '' : 's'}` : 'Loading…'}
             {lastCheck ? ` · updated ${ago(lastCheck)}` : ''}
           </Txt>
         </View>

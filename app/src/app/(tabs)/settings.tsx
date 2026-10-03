@@ -76,26 +76,31 @@ export default function SettingsScreen() {
               : 'Compares each ad with the usual asking price. More deals, some only a little cheaper than normal.'}
           </Txt>
           <Txt style={styles.small}>
-            An ad needs both to reach a level: the % off and the rupees off. That way a cheap phone that's only
-            a few hundred rupees off doesn't count as a deal.
+            An ad needs both the price cut and the saving to reach a level, so a cheap phone that's only a few
+            hundred rupees off doesn't count.
           </Txt>
           {deal.map((t, i) => (
             <View key={t.name} style={styles.tierBlock}>
               <TierBadge tier={t.name} rank={i} />
-              <View style={styles.line}>
-                <Txt style={styles.k}>At least</Txt>
-                <Stepper label={`${t.name}: percent below market`} value={t.minPct} min={5} max={60} format={v => `${v}% below`}
-                  onChange={v => setTier('deal_tiers', t.name, { minPct: v })} />
-              </View>
-              <View style={styles.line}>
-                <Txt style={styles.k}>and at least</Txt>
-                <Stepper label={`${t.name}: rupees below market`} value={t.minRs ?? 0} min={0} max={200000} step={1000}
-                  format={v => (v ? `${rs(v)} off` : 'any amount')} onChange={v => setTier('deal_tiers', t.name, { minRs: v })} />
+              <View style={styles.pair}>
+                <View style={styles.cell}>
+                  <Txt style={styles.cap}>Price cut</Txt>
+                  <Stepper compact label={`${t.name}: percent below market`} value={t.minPct} min={5} max={60} format={v => `${v}%+`}
+                    onChange={v => setTier('deal_tiers', t.name, { minPct: v })} />
+                </View>
+                <View style={styles.cell}>
+                  <Txt style={styles.cap}>Saving</Txt>
+                  <Stepper compact label={`${t.name}: rupees below market`} value={t.minRs ?? 0} min={0} max={200000} step={1000}
+                    format={v => (v ? `Rs ${v / 1000}k+` : 'any')} onChange={v => setTier('deal_tiers', t.name, { minRs: v })} />
+                </View>
               </View>
             </View>
           ))}
-          <View style={styles.line}>
-            <View style={styles.susChip}><Txt style={styles.susText}>Suspicious</Txt></View>
+          <View style={[styles.line, styles.tierBlock]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={styles.susChip}><Txt style={styles.susText}>Suspicious</Txt></View>
+              <Txt style={styles.small}>Too cheap to be true</Txt>
+            </View>
             <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`}
               onChange={v => save({ suspicious_cutoff_pct: v })} />
           </View>
@@ -225,11 +230,14 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   line: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   label: { fontSize: 15, fontFamily: font.semibold },
-  tierBlock: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#1E232B', gap: 2 },
+  tierBlock: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#1E232B', gap: 10 },
+  pair: { flexDirection: 'row', gap: 12 },
+  cell: { flex: 1, gap: 6 },
+  cap: { fontSize: 12, color: color.textFaint },
   k: { fontSize: 14, color: color.textMuted },
   muted: { color: color.textFaint, fontSize: 13 },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
-  susChip: { height: 22, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, borderColor: color.warn, justifyContent: 'center' },
+  susChip: { alignSelf: 'flex-start', height: 22, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, borderColor: color.warn, justifyContent: 'center' },
   susText: { fontSize: 12, fontFamily: font.heavy, color: color.warn },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dotStatus: { width: 8, height: 8, borderRadius: 4 },

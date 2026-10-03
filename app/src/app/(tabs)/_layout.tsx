@@ -23,7 +23,8 @@ export default function TabsLayout() {
   // Registers this phone for the signed-in account's alerts (asks for permission the first time).
   useEffect(() => { if (userId) registerPush(true); }, [userId]);
 
-  if (ready && !session) return <Redirect href="/sign-in" />;
+  // EXPO_PUBLIC_PREVIEW=1: design previews in a browser without signing in (never set in app builds)
+  if (ready && !session && process.env.EXPO_PUBLIC_PREVIEW !== '1') return <Redirect href="/sign-in" />;
 
   return (
     <Tabs
