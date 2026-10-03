@@ -17,10 +17,11 @@ export default function AlertsScreen() {
   const tiers = useMemo(() => tiersDesc(settings?.deal_tiers ?? DEFAULT_DEAL_TIERS), [settings]);
   const [prefs, setPrefs] = useState<NotificationPrefs>(settings?.notification_prefs ?? {});
   const [districts, setDistricts] = useState<string[]>([]);
+  const [allDistricts, setAllDistricts] = useState(false);
   const [volume, setVolume] = useState<number | null>(null);
 
   useEffect(() => setPrefs(settings?.notification_prefs ?? {}), [settings]);
-  useEffect(() => { fetchDistricts().then(d => setDistricts(d.slice(0, 10).map(x => x.district))).catch(() => {}); }, []);
+  useEffect(() => { fetchDistricts().then(d => setDistricts(d.map(x => x.district))).catch(() => {}); }, []);
 
   const save = async (patch: NotificationPrefs) => {
     const next = { ...prefs, ...patch };
@@ -91,6 +92,24 @@ export default function AlertsScreen() {
       </View>
 
       <View style={styles.group}>
+        <SectionTitle>Only ads in</SectionTitle>
+        <View style={styles.wrap}>
+          <Chip label="Anywhere" active={chosen.length === 0} onPress={() => toggleDistrict(null)} />
+          {/* districts with the most deals first; picked ones stay visible when the list is folded */}
+          {districts.filter((d, i) => allDistricts || i < 8 || chosen.includes(d)).map(d =>
+            <Chip key={d} label={d} active={chosen.includes(d)} onPress={() => toggleDistrict(d)} />)}
+          {districts.length > 8 && (
+            <Chip label={allDistricts ? 'Fewer' : `All ${districts.length} districts`} trailing={allDistricts ? 'chevron-up' : 'chevron-down'}
+              onPress={() => setAllDistricts(v => !v)} />
+          )}
+        </View>
+        <Txt style={styles.small}>
+          {chosen.length ? `Alerts only for ads in ${chosen.join(', ')}.` : 'Pick one or more districts to cut alerts down.'}
+          {volume != null && on ? ` About ${volume} a day with your settings.` : ''}
+        </Txt>
+      </View>
+
+      <View style={styles.group}>
         <SectionTitle>Price limit</SectionTitle>
         <Card>
           <View style={styles.line}>
@@ -101,13 +120,6 @@ export default function AlertsScreen() {
         </Card>
       </View>
 
-      <View style={styles.group}>
-        <SectionTitle>Only from</SectionTitle>
-        <View style={styles.wrap}>
-          <Chip label="Anywhere" active={chosen.length === 0} onPress={() => toggleDistrict(null)} />
-          {districts.map(d => <Chip key={d} label={d} active={chosen.includes(d)} onPress={() => toggleDistrict(d)} />)}
-        </View>
-      </View>
     </ScrollView>
   );
 }
