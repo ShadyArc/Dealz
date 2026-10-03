@@ -9,7 +9,7 @@ import { parseShopify, parseWoo, type RawShopItem, shopRow } from '../../../scra
 
 const PAGES = 6;
 const WOO_PAGE = 100;
-const SHOPIFY_PAGE = 250;
+const SHOPIFY_PAGE = 100;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -41,7 +41,9 @@ async function tick() {
       .then(r => (r.ok ? r.text() : '')).catch(() => '');
     const tax = await loadTaxonomy();
     let cursor: string | null = shop.cursor;
-    for (let n = 0; n < PAGES && cursor; n++) {
+    const started = Date.now();
+    // stop starting pages after 90 s; the next tick continues from the cursor
+    for (let n = 0; n < PAGES && cursor && Date.now() - started < 90_000; n++) {
       const [phase, pageStr]: string[] = cursor.split(':');
       const page: number = Number(pageStr);
       const path = shop.feed === 'woo' ? '/wp-json/wc/store/v1/products' : '/products.json';
@@ -50,7 +52,7 @@ async function tick() {
       const url: string = shop.feed === 'woo'
         ? `${shop.website}${path}?type=${phase}&per_page=${WOO_PAGE}&page=${page}`
         : `${shop.website}${path}?limit=${SHOPIFY_PAGE}&page=${page}`;
-      const res: Response = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(30000) });
+      const res: Response = await politeFetch(url);
       // WooCommerce answers 400 for a page past the end
       const json: unknown = res.ok ? await res.json() : res.status === 400 ? [] : null;
       if (json === null) throw new Error(`HTTP ${res.status} on ${url}`);
@@ -65,6 +67,17 @@ async function tick() {
   } catch (e) {
     console.error(shop.id, e);
     await rpc('shop_ingest', { p_shop: shop.id, p_rows: [], p_cursor: null, p_error: String(e) }).catch(err => console.error(err));
+  }
+}
+
+/** GET with a retry on 429 / 5xx: waits as long as Retry-After asks (10 s, then 30 s, at most 60 s). */
+async function politeFetch(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(30000) });
+    if ((res.status !== 429 && res.status < 500) || attempt >= 2) return res;
+    await res.body?.cancel();
+    const after = Number(res.headers.get('retry-after'));
+    await new Promise(r => setTimeout(r, Math.min(60, after > 0 ? after : attempt === 0 ? 10 : 30) * 1000));
   }
 }
 
