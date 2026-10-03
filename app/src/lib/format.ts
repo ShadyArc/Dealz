@@ -3,6 +3,20 @@ export function rs(n: number | null | undefined): string {
   return 'Rs ' + n.toLocaleString('en-US');
 }
 
+/** Rupees between the market median and this price ("Rs 45,750"); null when either is missing. */
+export function rsGap(median: number | null | undefined, price: number | null | undefined): string | null {
+  if (median == null || price == null) return null;
+  return rs(Math.abs(median - price));
+}
+
+/** "−30.5% · Rs 45,750 below" (or "above") for cards and badges. */
+export function pctAndRs(pct: number | null | undefined, median: number | null | undefined, price: number | null | undefined): string {
+  if (pct == null) return '';
+  const gap = rsGap(median, price);
+  const sign = pct >= 0 ? '−' : '+';
+  return `${sign}${Math.abs(pct).toFixed(1)}%${gap ? ` · ${gap} ${pct >= 0 ? 'below' : 'above'}` : ''}`;
+}
+
 /** 143750 -> "144k", 1250000 -> "1.25M" (compact labels for ranges). */
 export function rsShort(n: number): string {
   if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(2)}M`;

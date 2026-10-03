@@ -64,7 +64,8 @@ export default function SettingsScreen() {
           </View>
           {top && (
             <Txt style={styles.small}>
-              A used phone with a market price of Rs 100,000 counts as {top.name} below {rs(Math.round(100000 * (1 - top.minPct / 100)))}.
+              On a phone worth Rs 100,000: {[...deal].reverse().map(t => `${t.name} under ${rs(Math.round(100000 * (1 - t.minPct / 100)))} (Rs ${(1000 * t.minPct).toLocaleString('en-US')} off)`).join(' · ')}
+              {' · '}Suspicious under {rs(Math.round(100000 * (1 - Number(s.suspicious_cutoff_pct) / 100)))}
             </Txt>
           )}
         </Card>
@@ -79,6 +80,9 @@ export default function SettingsScreen() {
               <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} onChange={v => setTier('damaged_tiers', t.name, v)} />
             </View>
           ))}
+          <Txt style={styles.small}>
+            On a phone worth Rs 100,000 working: {[...s.damaged_tiers].sort((a, b) => a.minPct - b.minPct).map(t => `${t.name} under ${rs(Math.round(100000 * (1 - t.minPct / 100)))}`).join(' · ')}
+          </Txt>
           <Txt style={[styles.label, { marginTop: 8 }]}>Send to Damaged from</Txt>
           <Segmented label="Lowest fault severity for the Damaged tab" value={s.damaged_min_severity ?? 'major'}
             accent={color.damaged} onAccent={color.onDamaged}

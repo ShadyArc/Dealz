@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MarketBar } from '../../components/MarketBar';
 import { Button, Card, Empty, TierBadge, Txt } from '../../components/ui';
 import { type AdDetail, fetchAd, type Market } from '../../lib/api';
-import { ago, humanize, photoUrl, rs } from '../../lib/format';
+import { ago, humanize, photoUrl, rs, rsGap } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
 import { color, font, radius } from '../../theme';
 
@@ -70,10 +70,10 @@ export default function AdScreen() {
           )}
           <View style={{ gap: 6 }}>
             {ad.feed === 'deals' && ad.tier && pct != null && (
-              <TierBadge tier={ad.tier} rank={Math.max(0, tiers.findIndex(t => t.name === ad.tier))} label={`${ad.tier} · ${pct.toFixed(1)}% below market`} />
+              <TierBadge tier={ad.tier} rank={Math.max(0, tiers.findIndex(t => t.name === ad.tier))} label={`${ad.tier} · ${pct.toFixed(1)}%${rsGap(market?.median, ad.price_lkr) ? ` (${rsGap(market?.median, ad.price_lkr)})` : ''} below market`} />
             )}
             {ad.feed === 'suspicious' && pct != null && (
-              <View style={styles.sus}><Txt style={styles.susText}>Suspicious · {pct.toFixed(1)}% below market</Txt></View>
+              <View style={styles.sus}><Txt style={styles.susText}>Suspicious · {pct.toFixed(1)}%{rsGap(market?.median, ad.price_lkr) ? ` (${rsGap(market?.median, ad.price_lkr)})` : ''} below market</Txt></View>
             )}
             <Txt style={styles.title} accessibilityRole="header">{ad.title}</Txt>
             <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>

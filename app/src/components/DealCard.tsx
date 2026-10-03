@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { FeedCard } from '../lib/api';
-import { ago, photoUrl, rs } from '../lib/format';
+import { ago, pctAndRs, photoUrl, rs, rsGap } from '../lib/format';
 import { color, font, radius } from '../theme';
 import { TierBadge, Txt } from './ui';
 
@@ -35,9 +35,11 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
         </View>
         <View style={styles.body}>
           <View style={styles.badges}>
-            {ad.feed === 'deals' && ad.tier && <TierBadge tier={ad.tier} rank={tierRank(ad.tier)} pct={pct} />}
+            {ad.feed === 'deals' && ad.tier && (
+              <TierBadge tier={ad.tier} rank={tierRank(ad.tier)} label={`${ad.tier} · ${pctAndRs(pct, ad.median, ad.price_lkr)}`} />
+            )}
             {ad.feed === 'suspicious' && pct != null && (
-              <View style={styles.susBadge}><Txt style={styles.susText}>−{pct.toFixed(1)}%</Txt></View>
+              <View style={styles.susBadge}><Txt style={styles.susText}>{pctAndRs(pct, ad.median, ad.price_lkr)}</Txt></View>
             )}
             {ad.feed === 'damaged' && ad.defect_severity && (
               <View style={[styles.sev, { backgroundColor: SEVERITY[ad.defect_severity].bg, borderColor: SEVERITY[ad.defect_severity].border ?? 'transparent' }]}>
@@ -46,7 +48,9 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
             )}
             {ad.feed === 'none' && pct != null && (
               <View style={styles.plain}>
-                <Txt style={styles.plainText}>{pct > 0 ? `${pct.toFixed(0)}% below market` : pct < 0 ? `${Math.abs(pct).toFixed(0)}% above market` : 'at market'}</Txt>
+                <Txt style={styles.plainText}>
+                  {pct === 0 ? 'at market' : `${Math.abs(pct).toFixed(0)}%${rsGap(ad.median, ad.price_lkr) ? ` (${rsGap(ad.median, ad.price_lkr)})` : ''} ${pct > 0 ? 'below' : 'above'} market`}
+                </Txt>
               </View>
             )}
             {ad.condition === 'new' && (
@@ -57,7 +61,7 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
           <View style={styles.priceRow}>
             <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
             {ad.feed === 'damaged' && pct != null
-              ? <Txt style={[styles.market, { color: color.damaged, fontFamily: font.bold }]}>−{pct.toFixed(1)}%</Txt>
+              ? <Txt style={[styles.market, { color: color.damaged, fontFamily: font.bold }]}>{pctAndRs(pct, ad.median, ad.price_lkr)}</Txt>
               : ad.median != null && <Txt style={styles.market}>market {rs(ad.median)}</Txt>}
           </View>
         </View>
