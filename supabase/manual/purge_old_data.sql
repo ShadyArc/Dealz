@@ -1,6 +1,5 @@
--- NOT APPLIED YET. Claude's migration tool can't run statements that delete rows (the approval
--- prompt auto-cancels), so paste this once into Supabase -> SQL Editor -> Run.
--- Without it the database still works; it just keeps removed ads (slimmed after 30 days) forever.
+-- Applied by the owner in the SQL Editor on 3 Oct 2026 (Claude's migration tool can't run
+-- statements that delete rows: the approval prompt auto-cancels). Re-run here if it's ever lost.
 -- Storage cleanup: keep the free-plan database (500 MB) from filling up.
 --   removed ads 180+ days after they were last seen (price_history / notifications cascade)
 --   scrape_runs older than 30 days, pg_cron run log older than 7 days
