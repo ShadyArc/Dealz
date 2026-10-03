@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Empty, Segmented, Txt } from '../../components/ui';
-import { type CatalogItem, fetchShopProduct, fetchWatches, type ShopOffer, unwatchProduct, watchProduct } from '../../lib/api';
+import { type CatalogItem, fetchShopProduct, fetchUsedFor, fetchWatches, type ShopOffer, unwatchProduct, watchProduct } from '../../lib/api';
 import { ago, phoneDisplay, rs } from '../../lib/format';
 import { color, font, radius } from '../../theme';
 
@@ -50,17 +50,40 @@ export default function ShopProductScreen() {
           </Txt>
         </View>
 
-        <WatchCard productKey={key} cheapest={cheapest} />
-
-        {inStock.map((o, i) => <OfferRow key={o.shop_id} offer={o} cheapest={i === 0 && inStock.length > 1} diff={cheapest ? o.price_lkr - cheapest : 0} />)}
+        {inStock.map((o, i) => <OfferRow key={o.shop_id} offer={o} cheapest={i === 0 && inStock.length > 1} primary={i === 0} diff={cheapest ? o.price_lkr - cheapest : 0} />)}
         {out.length > 0 && <Txt style={styles.section}>Out of stock</Txt>}
-        {out.map(o => <OfferRow key={o.shop_id} offer={o} cheapest={false} diff={0} />)}
+        {out.map(o => <OfferRow key={o.shop_id} offer={o} cheapest={false} primary={false} diff={0} />)}
+
+        {key.startsWith('phone:') && <UsedCard productKey={key} newPrice={cheapest} />}
+        <WatchCard productKey={key} cheapest={cheapest} />
 
         <Txt style={styles.small}>
           Prices are read from each shop’s website once a day and can change. Check with the shop before you go.
         </Txt>
       </View>
     </ScrollView>
+  );
+}
+
+/** Phones: what a used one goes for on ikman, with a way to see them. */
+function UsedCard({ productKey, newPrice }: { productKey: string; newPrice: number | null }) {
+  const [used, setUsed] = useState<Awaited<ReturnType<typeof fetchUsedFor>> | undefined>(undefined);
+  useEffect(() => { fetchUsedFor(productKey).then(setUsed).catch(() => setUsed(null)); }, [productKey]);
+  if (!used || (!used.median && !used.ads)) return null;
+  const saving = used.median && newPrice ? newPrice - used.median : 0;
+  return (
+    <Pressable onPress={() => router.push({ pathname: '/search', params: { q: used.label } })} accessibilityRole="button"
+      style={({ pressed }) => [styles.used, pressed && { opacity: 0.85 }]}>
+      <Feather name="repeat" size={18} color={color.great} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt style={styles.watchText}>{used.median ? `Used on ikman: usually ${rs(used.median)}` : 'Used ones on ikman'}</Txt>
+        <Txt style={styles.small}>
+          {[used.low ? `cheapest working about ${rs(used.low)}` : null, `${used.ads} for sale now`,
+            saving > 0 ? `${rs(saving)} less than new` : null].filter(Boolean).join(' · ')}
+        </Txt>
+      </View>
+      <Feather name="chevron-right" size={18} color={color.textFaint} />
+    </Pressable>
   );
 }
 
@@ -110,14 +133,14 @@ function WatchCard({ productKey, cheapest }: { productKey: string; cheapest: num
       {cheapest != null && (
         <Segmented label="How much cheaper" value={drop} items={DROPS} onChange={setDrop} accent={color.accent} onAccent={color.onAccent} />
       )}
-      <Button label={busy ? 'Saving…' : target ? `Watch: alert at ${rs(target)} or less` : 'Watch price'} icon="bell" disabled={busy}
+      <Button kind="secondary" label={busy ? 'Saving…' : target ? `Watch: alert at ${rs(target)} or less` : 'Watch price'} icon="bell" disabled={busy}
         onPress={() => act(() => watchProduct(productKey, target), { target })} />
       {err && <Txt style={styles.small}>Couldn’t save. Check your connection.</Txt>}
     </View>
   );
 }
 
-function OfferRow({ offer: o, cheapest, diff }: { offer: ShopOffer; cheapest: boolean; diff: number }) {
+function OfferRow({ offer: o, cheapest, primary, diff }: { offer: ShopOffer; cheapest: boolean; primary: boolean; diff: number }) {
   const call = o.phone ? () => Linking.openURL(`tel:${o.phone}`) : null;
   const wa = o.whatsapp ? () => Linking.openURL(`https://wa.me/${o.whatsapp}?text=${encodeURIComponent(`Hi, is the ${o.title ?? 'item'} available? (${rs(o.price_lkr)} on your website)`)}`) : null;
   return (
@@ -138,9 +161,9 @@ function OfferRow({ offer: o, cheapest, diff }: { offer: ShopOffer; cheapest: bo
       </View>
       <View style={styles.actions}>
         {o.phone && (
-          <Pressable onPress={call!} accessibilityRole="button" accessibilityLabel={`Call ${o.shop_name}`} style={[styles.action, styles.callBtn]}>
-            <Feather name="phone" size={16} color={color.onAccent} />
-            <Txt style={[styles.actionText, { color: color.onAccent }]}>{phoneDisplay(o.phone)}</Txt>
+          <Pressable onPress={call!} accessibilityRole="button" accessibilityLabel={`Call ${o.shop_name}`} style={[styles.action, primary && styles.callBtn]}>
+            <Feather name="phone" size={16} color={primary ? color.onAccent : color.text} />
+            <Txt style={[styles.actionText, primary && { color: color.onAccent }]}>{phoneDisplay(o.phone)}</Txt>
           </Pressable>
         )}
         {wa && (
@@ -192,7 +215,8 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 14, fontFamily: font.bold, color: color.text },
   iconBtn: { marginLeft: 'auto', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.lineStrong },
   small: { fontSize: 12, color: color.textFaint, lineHeight: 17 },
-  watch: { gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.accentLine },
+  watch: { gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   watchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  used: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   watchText: { fontSize: 15, fontFamily: font.bold },
 });

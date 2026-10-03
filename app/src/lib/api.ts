@@ -308,8 +308,9 @@ export interface ShopOffer {
 }
 
 /** Products in a category, cheapest first. multiOnly: only ones at least two shops have in stock. */
-export async function fetchCatalog(category: ShopCategory, q: string, multiOnly: boolean, sort: 'cheapest' | 'gap' | 'shops') {
-  let query = supabase.from('shop_catalog').select('*').eq('category', category).gt('shops_in_stock', multiOnly ? 1 : 0);
+export async function fetchCatalog(category: ShopCategory | null, q: string, multiOnly: boolean, sort: 'cheapest' | 'gap' | 'shops') {
+  let query = supabase.from('shop_catalog').select('*').gt('shops_in_stock', multiOnly ? 1 : 0);
+  if (category) query = query.eq('category', category);
   for (const w of q.trim().split(/\s+/).filter(Boolean).slice(0, 5)) query = query.ilike('title', `%${w.replace(/[%_,()]/g, '')}%`);
   query = sort === 'shops' ? query.order('shops_in_stock', { ascending: false }).order('min_price')
     : query.order('min_price', { ascending: true });
@@ -380,4 +381,22 @@ export async function fetchWatches(): Promise<ShopWatch[]> {
   const { data: items } = await supabase.from('shop_catalog').select('*').in('key', rows.map(r => r.key));
   const byKey = new Map(((items ?? []) as CatalogItem[]).map(i => [i.key, i]));
   return rows.map(r => ({ ...r, item: byKey.get(r.key) ?? null }));
+}
+
+/** For a shop phone: what used ones go for on ikman (same model + storage) and how many are listed now. */
+export async function fetchUsedFor(key: string) {
+  const m = key.match(/^phone:([^/]+)\/([^/]+)\/(\d+)/);
+  if (!m) return null;
+  const { data: p } = await supabase.from('products').select('id,brand_label,model_label,storage_gb')
+    .eq('brand', m[1]).eq('model', m[2]).eq('storage_gb', Number(m[3])).eq('condition_class', 'used').maybeSingle();
+  if (!p) return null;
+  const [{ data: stats }, { count }] = await Promise.all([
+    supabase.from('price_stats').select('median,low_price,sample_size').eq('product_id', p.id).maybeSingle(),
+    supabase.from('listings').select('id', { count: 'exact', head: true }).eq('product_id', p.id).eq('status', 'active'),
+  ]);
+  return {
+    label: `${p.brand_label ?? ''} ${p.model_label ?? ''} ${p.storage_gb}GB`.trim(),
+    median: (stats?.median as number | null) ?? null, low: (stats?.low_price as number | null) ?? null,
+    ads: count ?? 0,
+  };
 }

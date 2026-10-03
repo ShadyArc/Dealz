@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,8 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const { settings } = useStore();
   const tiers = useMemo(() => tiersDesc(settings?.deal_tiers ?? DEFAULT_DEAL_TIERS), [settings]);
-  const [q, setQ] = useState('');
+  const { q: initialQ } = useLocalSearchParams<{ q?: string }>();
+  const [q, setQ] = useState(initialQ ?? '');
   const [dealsOnly, setDealsOnly] = useState(false);
   const [sort, setSort] = useState<Sort>('best');
   const [ads, setAds] = useState<FeedAd[]>([]);

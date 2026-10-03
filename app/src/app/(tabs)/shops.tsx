@@ -44,7 +44,8 @@ export default function ShopsScreen() {
   const load = useCallback(async () => {
     setError(false);
     try {
-      const [c, list] = await Promise.all([fetchCategoryCounts(), fetchCatalog(cat, q, multiOnly, sort)]);
+      // a search looks in every category; browsing shows the chosen one
+      const [c, list] = await Promise.all([fetchCategoryCounts(), fetchCatalog(q.trim() ? null : cat, q, multiOnly, sort)]);
       setCounts(c);
       setItems(list);
     } catch {
@@ -80,7 +81,7 @@ export default function ShopsScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {shown.map(c => (
           <Chip key={c.key} icon={c.icon} label={counts?.[c.key] ? `${c.label} ${counts[c.key]}` : c.label}
-            active={cat === c.key} onPress={() => setCat(c.key)} />
+            active={!q.trim() && cat === c.key} onPress={() => { setQ(''); setCat(c.key); }} />
         ))}
       </ScrollView>
       <View style={styles.tools}>
