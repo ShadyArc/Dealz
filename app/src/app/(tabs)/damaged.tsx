@@ -33,7 +33,9 @@ export default function DamagedScreen() {
     <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
       <View>
         <Txt style={styles.h1} accessibilityRole="header">Damaged</Txt>
-        <Txt style={styles.sub}>Phones with a fault, priced against working ones</Txt>
+        <Txt style={styles.sub}>
+          {settings?.damaged_min_severity === 'minor' ? 'Phones with any fault' : settings?.damaged_min_severity === 'critical' ? 'Dead, locked or for-parts phones' : 'Phones with a real fault'}, priced against working ones
+        </Txt>
       </View>
       <FilterChips />
       <Segmented label="How far below market" value={current} onChange={setLevel} accent={color.damaged} onAccent={color.onDamaged}

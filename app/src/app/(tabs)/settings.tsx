@@ -79,6 +79,16 @@ export default function SettingsScreen() {
               <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} onChange={v => setTier('damaged_tiers', t.name, v)} />
             </View>
           ))}
+          <Txt style={[styles.label, { marginTop: 8 }]}>Send to Damaged from</Txt>
+          <Segmented label="Lowest fault severity for the Damaged tab" value={s.damaged_min_severity ?? 'major'}
+            accent={color.damaged} onAccent={color.onDamaged}
+            items={[{ key: 'minor', label: 'Minor' }, { key: 'major', label: 'Major' }, { key: 'critical', label: 'Critical' }]}
+            onChange={k => save({ damaged_min_severity: k as AppSettings['damaged_min_severity'] })} />
+          <Txt style={styles.small}>
+            {s.damaged_min_severity === 'minor' ? 'Any fault, even a weak battery, moves a phone to Damaged.'
+              : s.damaged_min_severity === 'critical' ? 'Only dead, locked or for-parts phones go to Damaged. Other faults stay in Deals, tagged.'
+              : 'Minor faults (weak battery, a button) stay in Deals, tagged. Cracked screens, Face ID and similar go to Damaged.'}
+          </Txt>
           <View style={styles.line}>
             <Txt style={styles.label}>Show locked phones</Txt>
             <Switch value={s.show_locked} onValueChange={v => save({ show_locked: v })} accessibilityLabel="Show locked and blacklisted phones"

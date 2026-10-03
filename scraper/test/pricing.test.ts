@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucket, computeStats, pctBelow, sellerSamples, tierFor, DEFAULT_DEAL_TIERS } from '../src/pricing.ts';
+import { bucket, computeStats, pctBelow, sellerSamples, tierFor, DEFAULT_DEAL_TIERS, DEFAULT_SETTINGS } from '../src/pricing.ts';
 
 test('computeStats needs a minimum sample', () => {
   assert.equal(computeStats([100, 200, 300, 400]), null);
@@ -49,4 +49,13 @@ test('a dealer reposting one phone counts once', () => {
 test('computeStats respects a configured minimum sample', () => {
   assert.equal(computeStats([100, 110, 120], 3)!.median, 110);
   assert.equal(computeStats([100, 110, 120, 130, 140], 6), null);
+});
+
+test('minor faults stay in deals unless the owner lowers the damaged threshold', () => {
+  const stats = { n: 10, median: 100_000, p25: 90_000, p75: 110_000, trimmedMean: 100_000 };
+  const weakBattery = { price: 75_000, stats, defective: true, severity: 'minor' as const, replica: false, notPhone: false };
+  assert.deepEqual(bucket(weakBattery), { feed: 'deals', tier: 'Great', pct: 25 });
+  assert.deepEqual(bucket(weakBattery, { ...DEFAULT_SETTINGS, damagedFrom: 'minor' }), { feed: 'damaged', tier: 'Slightly low', pct: 25 });
+  assert.equal(bucket({ ...weakBattery, severity: 'major' }).feed, 'damaged');
+  assert.equal(bucket({ ...weakBattery, severity: 'major' }, { ...DEFAULT_SETTINGS, damagedFrom: 'critical' }).feed, 'deals');
 });

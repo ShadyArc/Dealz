@@ -102,7 +102,9 @@ export default function AdScreen() {
             <Txt style={styles.cardTitle}>Checks</Txt>
             {!checked && <Check icon="clock" tint={color.textFaint} text="Description not checked yet. Only the title has been checked so far." />}
             {ad.defect_reasons.length > 0
-              ? ad.defect_reasons.map(r => <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Mentions: ${r}`} />)
+              ? ad.defect_reasons.map(r => ad.feed === 'damaged'
+                ? <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Mentions: ${r}`} />
+                : <Check key={r} icon="alert-triangle" tint={color.warn} text={`Mentions: ${r} (small fault, kept in Deals)`} />)
               : checked && <Check icon="check" tint={color.great} text="No defect, lock or replica words in the title or description" />}
             {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={n === 'parts replaced' ? 'Some parts were replaced' : 'No bill or box'} />)}
             {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text="Listed as Brand New but priced like a used phone. Ask if it's really new." />}

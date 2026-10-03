@@ -152,6 +152,8 @@ export interface AppSettings {
   suspicious_cutoff_pct: number;
   damaged_tiers: Tier[];
   show_locked: boolean;
+  /** lowest fault severity that sends a phone to Damaged; milder faults stay in Deals, tagged */
+  damaged_min_severity: 'minor' | 'major' | 'critical';
   min_sample_size: number;
   poll_interval_minutes: number;
   scanning_paused: boolean;

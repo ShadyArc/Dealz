@@ -57,6 +57,16 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
           </View>
         </View>
       </View>
+      {ad.feed !== 'damaged' && ad.defect_reasons.length > 0 && (
+        <View style={styles.reasons}>
+          {ad.defect_reasons.slice(0, 2).map(r => (
+            <View key={r} style={styles.faultTag}>
+              <Feather name="alert-circle" size={12} color={color.warn} />
+              <Txt style={styles.faultText}>{r}</Txt>
+            </View>
+          ))}
+        </View>
+      )}
       {ad.feed === 'damaged' && ad.defect_reasons.length > 0 && (
         <View style={styles.reasons}>
           {ad.defect_reasons.slice(0, 3).map(r => (
@@ -93,6 +103,8 @@ const styles = StyleSheet.create({
   reasons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   reason: { height: 24, paddingHorizontal: 8, borderRadius: radius.sm, backgroundColor: color.photo, justifyContent: 'center' },
   reasonText: { fontSize: 12, fontFamily: font.semibold, color: color.textMuted },
+  faultTag: { height: 24, paddingHorizontal: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: color.warnLine, backgroundColor: color.warnBg, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  faultText: { fontSize: 12, fontFamily: font.semibold, color: color.warn },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   meta: { flexShrink: 1, fontSize: 12, color: color.textFaint },
   more: { marginLeft: 'auto', fontSize: 12, fontFamily: font.semibold, color: color.textMuted },

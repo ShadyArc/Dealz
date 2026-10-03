@@ -87,18 +87,22 @@ export type Bucket =
   | { feed: 'damaged'; tier: string; pct: number }
   | { feed: 'none'; pct: number | null; why: string };
 
+export type Severity = 'minor' | 'major' | 'critical';
+const SEVERITY_RANK: Record<Severity, number> = { minor: 1, major: 2, critical: 3 };
+
 export interface ScoreInput {
   price: number | null;
   stats: Stats | null;
-  defective: boolean;
+  defective: boolean; // any fault or lock
+  severity?: Severity | null; // worst one; faults below damagedFrom stay in the normal feeds
   replica: boolean;
   notPhone: boolean;
 }
 
-export interface ScoreSettings { dealTiers: Tier[]; suspiciousPct: number; damagedTiers: Tier[] }
+export interface ScoreSettings { dealTiers: Tier[]; suspiciousPct: number; damagedTiers: Tier[]; damagedFrom?: Severity }
 
 export const DEFAULT_SETTINGS: ScoreSettings = {
-  dealTiers: DEFAULT_DEAL_TIERS, suspiciousPct: DEFAULT_SUSPICIOUS_PCT, damagedTiers: DEFAULT_DAMAGED_TIERS,
+  dealTiers: DEFAULT_DEAL_TIERS, suspiciousPct: DEFAULT_SUSPICIOUS_PCT, damagedTiers: DEFAULT_DAMAGED_TIERS, damagedFrom: 'major',
 };
 
 export function bucket(x: ScoreInput, s: ScoreSettings = DEFAULT_SETTINGS): Bucket {
@@ -106,7 +110,8 @@ export function bucket(x: ScoreInput, s: ScoreSettings = DEFAULT_SETTINGS): Buck
   if (!x.stats) return { feed: 'none', pct: null, why: 'not enough data' };
   if (x.replica || x.notPhone) return { feed: 'none', pct: null, why: x.replica ? 'replica' : 'not a phone' };
   const pct = pctBelow(x.price, x.stats.median);
-  if (x.defective) {
+  const damaged = x.defective && SEVERITY_RANK[x.severity ?? 'critical'] >= SEVERITY_RANK[s.damagedFrom ?? 'major'];
+  if (damaged) {
     const tier = tierFor(pct, s.damagedTiers);
     return tier ? { feed: 'damaged', tier, pct } : { feed: 'none', pct, why: 'defective, not cheap' };
   }
