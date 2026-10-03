@@ -5,7 +5,7 @@
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.shadyarc.dealz"
@@ -48,7 +48,10 @@
             "backgroundColor": "#0B0B0C"
           }
         }
-      ]
+      ],
+      "expo-router",
+      "expo-image",
+      "expo-font"
     ]
   }
 }

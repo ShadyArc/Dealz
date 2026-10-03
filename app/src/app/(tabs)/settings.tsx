@@ -1,0 +1,157 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stepper } from '../../components/Stepper';
+import { Card, Chip, SectionTitle, Segmented, TierBadge, Txt } from '../../components/ui';
+import { type AppSettings, fetchDistricts, fetchHealth, type Health, saveSettings, type Tier } from '../../lib/api';
+import { ago, rs } from '../../lib/format';
+import { tiersDesc, useStore } from '../../lib/store';
+import { color, font } from '../../theme';
+
+const INTERVALS = [1, 2, 5, 10, 15, 30];
+
+export default function SettingsScreen() {
+  const insets = useSafeAreaInsets();
+  const { settings, reloadSettings, filters, setFilters } = useStore();
+  const [s, setS] = useState<AppSettings | null>(settings);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  useEffect(() => setS(settings), [settings]);
+  useEffect(() => { fetchDistricts().then(d => setDistricts(d.slice(0, 8).map(x => x.district))).catch(() => {}); }, []);
+  useFocusEffect(useCallback(() => { fetchHealth().then(setHealth).catch(() => {}); reloadSettings(); }, [reloadSettings]));
+
+  if (!s) return <View style={[styles.fill, { paddingTop: insets.top + 24 }]}><Txt style={styles.muted}>Loading settings…</Txt></View>;
+
+  const save = async (patch: Partial<AppSettings>) => {
+    setS({ ...s, ...patch });
+    setSaving('Saving…');
+    try {
+      await saveSettings(patch);
+      await reloadSettings();
+      setSaving('Saved. Feeds update on the next check.');
+    } catch (e) {
+      setSaving(`Couldn't save: ${(e as Error).message}`);
+    }
+  };
+  const setTier = (key: 'deal_tiers' | 'damaged_tiers', name: string, minPct: number) =>
+    save({ [key]: s[key].map((t: Tier) => (t.name === name ? { ...t, minPct } : t)) } as Partial<AppSettings>);
+
+  const deal = tiersDesc(s.deal_tiers);
+  const top = deal[0];
+  const defaultDistrict = s.feed_defaults?.districts?.[0] ?? null;
+
+  return (
+    <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}>
+      <Txt style={styles.h1} accessibilityRole="header">Settings</Txt>
+      {saving && <Txt style={styles.muted}>{saving}</Txt>}
+
+      <View style={styles.group}>
+        <SectionTitle>Deal levels</SectionTitle>
+        <Card style={{ gap: 4 }}>
+          {deal.map((t, i) => (
+            <View key={t.name} style={styles.line}>
+              <TierBadge tier={t.name} rank={i} />
+              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={60} format={v => `${v}% below`} onChange={v => setTier('deal_tiers', t.name, v)} />
+            </View>
+          ))}
+          <View style={styles.line}>
+            <View style={styles.susChip}><Txt style={styles.susText}>Suspicious</Txt></View>
+            <Stepper label="Suspicious cutoff" value={Number(s.suspicious_cutoff_pct)} min={30} max={80} format={v => `over ${v}%`}
+              onChange={v => save({ suspicious_cutoff_pct: v })} />
+          </View>
+          {top && (
+            <Txt style={styles.small}>
+              A used phone with a market price of Rs 100,000 counts as {top.name} below {rs(Math.round(100000 * (1 - top.minPct / 100)))}.
+            </Txt>
+          )}
+        </Card>
+      </View>
+
+      <View style={styles.group}>
+        <SectionTitle>Damaged levels</SectionTitle>
+        <Card style={{ gap: 4 }}>
+          {[...s.damaged_tiers].sort((a, b) => a.minPct - b.minPct).map(t => (
+            <View key={t.name} style={styles.line}>
+              <Txt style={styles.label}>{t.name}</Txt>
+              <Stepper label={`${t.name} level`} value={t.minPct} min={5} max={80} format={v => `from ${v}%`} onChange={v => setTier('damaged_tiers', t.name, v)} />
+            </View>
+          ))}
+          <View style={styles.line}>
+            <Txt style={styles.label}>Show locked phones</Txt>
+            <Switch value={s.show_locked} onValueChange={v => save({ show_locked: v })} accessibilityLabel="Show locked and blacklisted phones"
+              trackColor={{ true: color.accent, false: color.lineStrong }} thumbColor={color.text} />
+          </View>
+        </Card>
+      </View>
+
+      <View style={styles.group}>
+        <SectionTitle>Scanning</SectionTitle>
+        <Card style={{ gap: 12 }}>
+          <Txt style={styles.label}>Check ikman for new ads every</Txt>
+          <Segmented label="Check interval" value={String(s.poll_interval_minutes)} accent={color.text} onAccent={color.bg}
+            items={INTERVALS.map(m => ({ key: String(m), label: `${m}m` }))} onChange={k => save({ poll_interval_minutes: Number(k) })} />
+          {s.poll_interval_minutes < 5 && <Txt style={[styles.small, { color: color.warn }]}>Very short intervals make it likelier ikman starts blocking requests.</Txt>}
+          <View style={styles.line}>
+            <Txt style={styles.label}>Pause scanning</Txt>
+            <Switch value={s.scanning_paused} onValueChange={v => save({ scanning_paused: v })} accessibilityLabel="Pause scanning"
+              trackColor={{ true: color.accent, false: color.lineStrong }} thumbColor={color.text} />
+          </View>
+          {health && (
+            <View style={styles.status}>
+              <View style={[styles.dotStatus, { backgroundColor: health.scanning_paused ? color.warn : health.failed_polls_24h > 0 ? color.damaged : color.great }]} />
+              <Txt style={[styles.small, { flex: 1 }]}>
+                {health.scanning_paused ? 'Paused' : `Last check ${ago(health.last_poll_ok_at) || 'not yet'}`} · {health.new_ads_24h} new ads today
+                {health.failed_polls_24h ? ` · ${health.failed_polls_24h} failed checks` : ''}
+                {health.backfill_status === 'running' ? ' · full crawl running' : ''} · {health.ad_pages_queued} ad pages queued
+              </Txt>
+            </View>
+          )}
+        </Card>
+      </View>
+
+      <View style={styles.group}>
+        <SectionTitle>Market prices</SectionTitle>
+        <Card style={{ gap: 8 }}>
+          <View style={styles.line}>
+            <Txt style={[styles.label, { flex: 1 }]}>Minimum sellers</Txt>
+            <Stepper label="Minimum sellers for a market price" value={s.min_sample_size} min={3} max={20} format={v => `${v} sellers`}
+              onChange={v => save({ min_sample_size: v })} />
+          </View>
+          <Txt style={styles.small}>Fewer sellers means more phones get a price, but rarer ones are less reliable. Used phones only; each shop counts once.</Txt>
+        </Card>
+      </View>
+
+      <View style={styles.group}>
+        <SectionTitle>Default district</SectionTitle>
+        <View style={styles.wrap}>
+          {[null, ...districts].map(d => (
+            <Chip key={d ?? 'all'} label={d ?? 'All of Sri Lanka'} active={defaultDistrict === d}
+              onPress={() => {
+                save({ feed_defaults: { ...s.feed_defaults, districts: d ? [d] : [] } });
+                setFilters({ ...filters, district: d });
+              }} />
+          ))}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: color.bg },
+  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 20 },
+  h1: { fontSize: 30, fontFamily: font.heavy, letterSpacing: -0.6 },
+  group: { gap: 8 },
+  line: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  label: { fontSize: 15, fontFamily: font.semibold },
+  muted: { color: color.textFaint, fontSize: 13 },
+  small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
+  susChip: { height: 22, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, borderColor: color.warn, justifyContent: 'center' },
+  susText: { fontSize: 12, fontFamily: font.heavy, color: color.warn },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dotStatus: { width: 8, height: 8, borderRadius: 4 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});

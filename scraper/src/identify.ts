@@ -55,6 +55,14 @@ export class Taxonomy {
     for (const e of this.entries) {
       if (t === e.prefix || t.startsWith(e.prefix + ' ')) {
         if (e.model) {
+          const series = seriesModel(title, e.brand.label, e.model.label);
+          if (series) {
+            return {
+              modelSource: 'title', brand: e.brand.key, brandLabel: e.brand.label,
+              model: slugify(series), modelLabel: series,
+              storageGb: mem.storageGb, ramGb: mem.ramGb, condition,
+            };
+          }
           return {
             modelSource: 'taxonomy', brand: e.brand.key, brandLabel: e.brand.label,
             model: canonicalModelKey(e.brand.key, e.model.key), modelLabel: e.model.label,
@@ -81,6 +89,14 @@ export class Taxonomy {
 }
 
 export function identifyDetail(ad: AdDetail): Identified {
+  const series = ad.modelKey && ad.brandLabel && ad.modelLabel ? seriesModel(ad.title, ad.brandLabel, ad.modelLabel) : null;
+  if (series) {
+    return {
+      modelSource: 'title', brand: ad.brandKey, brandLabel: ad.brandLabel,
+      model: slugify(series), modelLabel: series,
+      storageGb: ad.storageGb, ramGb: ad.ramGb, condition: ad.condition,
+    };
+  }
   if (!ad.modelKey && ad.brandLabel) {
     const label = titleModelLabel(ad.title, ad.brandLabel);
     return {
@@ -107,8 +123,21 @@ export function productKeyString(k: ProductKey): string {
   return `${k.brand}/${k.model}/${k.storageGb}/${k.condition}`;
 }
 
+/**
+ * ikman's dropdown has catch-all series entries ("nubia", "Reno", "Spark", "Galaxy Z Flip") that
+ * lump generations together. When the matched label has no number and the title names a numbered
+ * model in that series ("Oppo Reno 10 Pro 5G" -> "Reno 10 Pro"), return that model instead.
+ */
+export function seriesModel(title: string, brandLabel: string, modelLabel: string): string | null {
+  if (/\d/.test(modelLabel)) return null;
+  // the numbered part follows the series name: "Galaxy Z Flip" + "5"
+  const label = titleModelLabel(title, brandLabel, modelLabel.split(/\s+/).length + 2);
+  if (!label || !/\d/.test(label)) return null;
+  return norm(label).startsWith(norm(modelLabel) + ' ') ? label : null;
+}
+
 /** "Oppo A18 5G 128GB Blue (Used)" -> "A18". Network tokens and trailing words after the model are dropped. */
-export function titleModelLabel(title: string, brandLabel: string): string | null {
+export function titleModelLabel(title: string, brandLabel: string, maxWords = 3): string | null {
   const rough = roughModelFromTitle(title, brandLabel)
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\b[45]g\b/gi, ' ')
@@ -116,7 +145,7 @@ export function titleModelLabel(title: string, brandLabel: string): string | nul
     .replace(/\s+/g, ' ')
     .trim();
   // keep at most the first 3 words: "Zero 30", "Xperia 10 V", "Redmi Note 15 Pro"
-  const words = rough.split(' ').filter(Boolean).slice(0, 3);
+  const words = rough.split(' ').filter(Boolean).slice(0, maxWords);
   return words.length ? words.join(' ') : null;
 }
 

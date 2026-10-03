@@ -1,0 +1,190 @@
+import { Feather } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MarketBar } from '../../components/MarketBar';
+import { Button, Card, Empty, TierBadge, Txt } from '../../components/ui';
+import { type AdDetail, fetchAd, type Market } from '../../lib/api';
+import { ago, humanize, photoUrl, rs } from '../../lib/format';
+import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
+import { color, font, radius } from '../../theme';
+
+type Loaded = { ad: AdDetail; market: Market | null; history: { seen_at: string; price_lkr: number | null }[] };
+
+export default function AdScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { settings } = useStore();
+  const tiers = useMemo(() => tiersDesc(settings?.deal_tiers ?? DEFAULT_DEAL_TIERS), [settings]);
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState(0);
+
+  useEffect(() => {
+    fetchAd(id).then(setData).catch(e => setError(String(e.message ?? e)));
+  }, [id]);
+
+  if (error) return <View style={[styles.fill, { paddingTop: insets.top + 60 }]}><Empty icon="wifi-off" title="Couldn't load this ad" body={error} /></View>;
+  if (!data) return <View style={[styles.fill, styles.center]}><ActivityIndicator color={color.accent} /></View>;
+
+  const { ad, market, history } = data;
+  const photos = ad.image_ids.map(pid => photoUrl(ad.image_base, ad.slug, pid, 620, 465)).filter((u): u is string => !!u);
+  const place = ad.location_city ? `${ad.location_city}, ${ad.location_district}` : ad.location_district;
+  const pct = ad.pct_below_median;
+  const checked = !!ad.detail_fetched_at;
+  const specs = [
+    ['Brand', humanize(ad.brand)],
+    ['Model', ad.attrs?.Model ?? humanize(ad.model)],
+    ['Storage', ad.storage_gb ? `${ad.storage_gb >= 1024 ? ad.storage_gb / 1024 + ' TB' : ad.storage_gb + ' GB'}` : 'Not stated'],
+    ['Condition', ad.condition === 'new' ? 'Listed as Brand New' : ad.condition === 'refurbished' ? 'Refurbished' : 'Used'],
+    ...(ad.attrs?.RAM ? [['RAM (seller)', ad.attrs.RAM] as [string, string]] : []),
+    ...(ad.view_count != null ? [['Views on ikman', String(ad.view_count)] as [string, string]] : []),
+  ].filter(([, v]) => v) as [string, string][];
+
+  const share = () => Share.share({ message: `${ad.title} · ${rs(ad.price_lkr)}${pct != null ? ` (${pct.toFixed(0)}% below market)` : ''}\n${ad.url}` });
+
+  return (
+    <View style={styles.fill}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}>
+        <View style={{ height: width * 0.72, backgroundColor: color.photo }}>
+          {photos.length ? (
+            <FlatList data={photos} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={u => u}
+              onMomentumScrollEnd={e => setPhoto(Math.round(e.nativeEvent.contentOffset.x / width))}
+              renderItem={({ item }) => <Image source={item} style={{ width, height: width * 0.72 }} contentFit="cover" transition={150} />} />
+          ) : (
+            <View style={styles.center}><Feather name="smartphone" size={56} color="#4A5464" /></View>
+          )}
+          <View style={[styles.topBar, { top: insets.top + 8 }]}>
+            <RoundButton icon="chevron-left" label="Back" onPress={() => router.back()} />
+            <RoundButton icon="share" label="Share" onPress={share} />
+          </View>
+          {photos.length > 1 && <Txt style={styles.counter}>{photo + 1} / {photos.length}</Txt>}
+        </View>
+
+        <View style={styles.content}>
+          {ad.status === 'removed' && (
+            <View style={styles.gone}><Feather name="slash" size={16} color={color.damaged} /><Txt style={{ color: color.damaged, fontFamily: font.semibold }}>No longer on ikman (sold or expired)</Txt></View>
+          )}
+          <View style={{ gap: 6 }}>
+            {ad.feed === 'deals' && ad.tier && pct != null && (
+              <TierBadge tier={ad.tier} rank={Math.max(0, tiers.findIndex(t => t.name === ad.tier))} label={`${ad.tier} · ${pct.toFixed(1)}% below market`} />
+            )}
+            {ad.feed === 'suspicious' && pct != null && (
+              <View style={styles.sus}><Txt style={styles.susText}>Suspicious · {pct.toFixed(1)}% below market</Txt></View>
+            )}
+            <Txt style={styles.title} accessibilityRole="header">{ad.title}</Txt>
+            <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
+            <Txt style={styles.meta}>
+              {[place, ad.shop_name ? `${ad.shop_name} (shop)` : 'Private seller', ad.posted_at ? `posted ${ago(ad.posted_at)}` : `seen ${ago(ad.first_seen_at)}`].filter(Boolean).join(' · ')}
+            </Txt>
+          </View>
+
+          {market && ad.price_lkr != null ? (
+            <Card style={{ gap: 12 }}>
+              <View style={styles.between}>
+                <Txt style={styles.cardTitle}>Market for a used {market.label}</Txt>
+                <Txt style={styles.cardValue}>{rs(market.median)}</Txt>
+              </View>
+              <MarketBar price={ad.price_lkr} median={market.median} p25={market.p25} p75={market.p75} sellers={market.sample_size} />
+              <Txt style={styles.small}>
+                Based on other sellers' asking prices for the same phone, used. Asking prices, not what phones actually sold for.
+                {ad.feed === 'damaged' ? ' This phone has a fault, so it is compared with working ones.' : ''}
+              </Txt>
+            </Card>
+          ) : (
+            <Card><Txt style={styles.small}>Not enough ads for this exact phone yet to work out a market price.</Txt></Card>
+          )}
+
+          <Card style={{ gap: 10 }}>
+            <Txt style={styles.cardTitle}>Checks</Txt>
+            {!checked && <Check icon="clock" tint={color.textFaint} text="Description not checked yet. Only the title has been checked so far." />}
+            {ad.defect_reasons.length > 0
+              ? ad.defect_reasons.map(r => <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Mentions: ${r}`} />)
+              : checked && <Check icon="check" tint={color.great} text="No defect, lock or replica words in the title or description" />}
+            {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={n === 'parts replaced' ? 'Some parts were replaced' : 'No bill or box'} />)}
+            {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text="Listed as Brand New but priced like a used phone. Ask if it's really new." />}
+            {ad.brand === 'google' && <Check icon="alert-triangle" tint={color.warn} text="Imported Pixels are often carrier-locked. Ask the seller before you go." />}
+          </Card>
+
+          <View>
+            {specs.map(([k, v], i) => (
+              <View key={k} style={[styles.spec, i < specs.length - 1 && styles.specLine]}>
+                <Txt style={styles.specK}>{k}</Txt><Txt style={styles.specV}>{v}</Txt>
+              </View>
+            ))}
+          </View>
+
+          {history.length > 1 && (
+            <Card style={{ gap: 8 }}>
+              <Txt style={styles.cardTitle}>Price changes</Txt>
+              {history.map(h => (
+                <View key={h.seen_at} style={styles.between}>
+                  <Txt style={styles.small}>{new Date(h.seen_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</Txt>
+                  <Txt style={styles.cardValue}>{rs(h.price_lkr)}</Txt>
+                </View>
+              ))}
+            </Card>
+          )}
+
+          {ad.description ? (
+            <View style={{ gap: 8 }}>
+              <Txt style={styles.cardTitle}>Description</Txt>
+              <Txt style={styles.desc} selectable>{ad.description}</Txt>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
+        <Button label="Open on ikman" icon="external-link" onPress={() => Linking.openURL(ad.url)} />
+      </View>
+    </View>
+  );
+}
+
+function RoundButton({ icon, label, onPress }: { icon: 'chevron-left' | 'share'; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.round} hitSlop={6}>
+      <Feather name={icon} size={20} color={color.text} />
+    </Pressable>
+  );
+}
+
+function Check({ icon, tint, text }: { icon: 'check' | 'clock' | 'alert-octagon' | 'alert-triangle' | 'info'; tint: string; text: string }) {
+  return (
+    <View style={styles.check}>
+      <Feather name={icon} size={17} color={tint} style={{ marginTop: 1 }} />
+      <Txt style={[styles.checkText, tint === color.warn && { color: color.warn }]}>{text}</Txt>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: color.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  topBar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(11,13,16,0.7)', alignItems: 'center', justifyContent: 'center' },
+  counter: { position: 'absolute', right: 12, bottom: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(11,13,16,0.75)', fontSize: 12, fontFamily: font.bold, color: color.textSoft },
+  content: { padding: 16, gap: 14 },
+  gone: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.md, backgroundColor: color.damagedSoft },
+  sus: { alignSelf: 'flex-start', height: 26, paddingHorizontal: 10, borderRadius: radius.sm, borderWidth: 1, borderColor: color.warn, justifyContent: 'center' },
+  susText: { color: color.warn, fontFamily: font.heavy, fontSize: 13 },
+  title: { fontSize: 19, fontFamily: font.bold, lineHeight: 25 },
+  price: { fontSize: 32, fontFamily: font.heavy, letterSpacing: -0.8 },
+  meta: { fontSize: 13, color: color.textFaint },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+  cardTitle: { fontSize: 13, fontFamily: font.bold, color: color.textMuted, flexShrink: 1 },
+  cardValue: { fontSize: 15, fontFamily: font.heavy },
+  small: { fontSize: 12, color: color.textFaint, lineHeight: 18 },
+  check: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  checkText: { flex: 1, fontSize: 14, lineHeight: 20 },
+  spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, gap: 12 },
+  specLine: { borderBottomWidth: 1, borderBottomColor: '#1E232B' },
+  specK: { fontSize: 14, color: color.textFaint },
+  specV: { fontSize: 14, flexShrink: 1, textAlign: 'right' },
+  desc: { fontSize: 14, lineHeight: 21, color: color.textSoft },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: '#1E232B' },
+});

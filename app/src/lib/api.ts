@@ -1,0 +1,189 @@
+// Data access. Everything goes through the views/tables RLS lets the publishable key read:
+// deal_feed, listings, listing_market, products, price_history, location_options,
+// deal_brands, scraper_health, app_settings (read + update).
+import { supabase } from './supabase';
+
+export type Feed = 'deals' | 'suspicious' | 'damaged';
+export type Sort = 'best' | 'newest' | 'price';
+
+export interface FeedAd {
+  id: string;
+  url: string;
+  slug: string;
+  title: string;
+  brand: string | null;
+  model: string | null;
+  storage_gb: number | null;
+  condition: string | null;
+  price_lkr: number | null;
+  location_city: string | null;
+  location_district: string | null;
+  is_member: boolean | null;
+  shop_name: string | null;
+  image_base: string | null;
+  image_ids: string[];
+  first_seen_at: string;
+  feed: Feed;
+  tier: string | null;
+  pct_below_median: number | null;
+  defect_severity: 'minor' | 'major' | 'critical' | null;
+  defect_reasons: string[];
+  is_locked: boolean;
+  median: number | null;
+  sample_size: number | null;
+}
+
+const FEED_COLS =
+  'id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
+  'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,is_locked,median,sample_size';
+
+export interface FeedFilters {
+  district: string | null;
+  brands: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+  sort: Sort;
+}
+
+export const PAGE = 30;
+
+// deal_feed is a view, so query builders are typed loosely here.
+function applyFilters(q: any, f: FeedFilters) {
+  if (f.district) q = q.eq('location_district', f.district);
+  if (f.brands.length) q = q.in('brand', f.brands);
+  if (f.minPrice != null) q = q.gte('price_lkr', f.minPrice);
+  if (f.maxPrice != null) q = q.lte('price_lkr', f.maxPrice);
+  return q;
+}
+
+export async function fetchFeed(feed: Feed, f: FeedFilters, opts: { tier?: string | null; showLocked?: boolean; offset: number }) {
+  let q: any = supabase.from('deal_feed').select(FEED_COLS).eq('feed', feed);
+  if (opts.tier) q = q.eq('tier', opts.tier);
+  if (feed === 'damaged' && !opts.showLocked) q = q.eq('is_locked', false);
+  q = applyFilters(q, f);
+  if (f.sort === 'newest') q = q.order('first_seen_at', { ascending: false });
+  else if (f.sort === 'price') q = q.order('price_lkr', { ascending: true });
+  else q = q.order('pct_below_median', { ascending: false });
+  const { data, error } = await q.order('id').range(opts.offset, opts.offset + PAGE - 1);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FeedAd[];
+}
+
+/** Ad counts per tier (null key = all) for the segmented control. */
+export async function fetchTierCounts(feed: Feed, f: FeedFilters, tiers: string[], showLocked = true) {
+  const one = async (tier: string | null) => {
+    let q: any = supabase.from('deal_feed').select('id', { count: 'exact', head: true }).eq('feed', feed);
+    if (tier) q = q.eq('tier', tier);
+    if (feed === 'damaged' && !showLocked) q = q.eq('is_locked', false);
+    const { count, error } = await applyFilters(q, f);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  };
+  const counts = await Promise.all([null, ...tiers].map(one));
+  const out: Record<string, number> = { all: counts[0] };
+  tiers.forEach((t, i) => (out[t] = counts[i + 1]));
+  return out;
+}
+
+/** Dealers repost the same phone at the same price many times: show one card per shop + phone + price. */
+export interface FeedCard { ad: FeedAd; more: number }
+export function groupReposts(ads: FeedAd[]): FeedCard[] {
+  const out: FeedCard[] = [];
+  const index = new Map<string, number>();
+  for (const ad of ads) {
+    const key = ad.shop_name ? [ad.shop_name, ad.brand, ad.model, ad.storage_gb, ad.condition, ad.price_lkr].join('|') : ad.id;
+    const at = index.get(key);
+    if (at == null) { index.set(key, out.length); out.push({ ad, more: 0 }); }
+    else out[at].more++;
+  }
+  return out;
+}
+
+export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
+  description: string | null;
+  attrs: Record<string, string> | null;
+  posted_at: string | null;
+  view_count: number | null;
+  soft_notes: string[];
+  is_replica: boolean;
+  detail_fetched_at: string | null;
+  status: 'active' | 'removed';
+}
+
+export interface Market { median: number; p25: number; p75: number; sample_size: number; label: string }
+
+export async function fetchAd(id: string) {
+  const { data: ad, error } = await supabase.from('listings')
+    .select('id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
+      'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,is_locked,' +
+      'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,status')
+    .eq('id', id).single();
+  if (error) throw new Error(error.message);
+  const [{ data: m }, { data: history }] = await Promise.all([
+    supabase.from('listing_market').select('market_product_id,median,p25,p75,sample_size').eq('listing_id', id).maybeSingle(),
+    supabase.from('price_history').select('seen_at,price_lkr').eq('listing_id', id).order('seen_at'),
+  ]);
+  let market: Market | null = null;
+  if (m) {
+    const { data: p } = await supabase.from('products').select('brand_label,model_label,storage_gb').eq('id', m.market_product_id).single();
+    market = {
+      median: m.median, p25: m.p25, p75: m.p75, sample_size: m.sample_size,
+      label: p ? `${p.brand_label ?? ''} ${p.model_label ?? ''} ${p.storage_gb}GB`.trim() : '',
+    };
+  }
+  return { ad: ad as unknown as AdDetail, market, history: (history ?? []) as { seen_at: string; price_lkr: number | null }[] };
+}
+
+export async function fetchDistricts() {
+  const { data, error } = await supabase.from('location_options').select('district,ads,deals').eq('level', 'district');
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { district: string; ads: number; deals: number }[]).sort((a, b) => b.deals - a.deals || b.ads - a.ads);
+}
+
+export async function fetchBrands() {
+  const { data, error } = await supabase.from('deal_brands').select('brand,brand_label,deals');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as { brand: string; brand_label: string | null; deals: number }[];
+}
+
+export interface Tier { name: string; minPct: number }
+export interface AppSettings {
+  deal_tiers: Tier[];
+  suspicious_cutoff_pct: number;
+  damaged_tiers: Tier[];
+  show_locked: boolean;
+  min_sample_size: number;
+  poll_interval_minutes: number;
+  scanning_paused: boolean;
+  notification_prefs: Record<string, unknown> & { enabled?: boolean; minTier?: string; districts?: string[] };
+  feed_defaults: Record<string, unknown> & { sort?: Sort; districts?: string[] };
+}
+
+export async function fetchSettings() {
+  const { data, error } = await supabase.from('app_settings').select('*').eq('id', 1).single();
+  if (error) throw new Error(error.message);
+  return data as AppSettings;
+}
+
+export async function saveSettings(patch: Partial<AppSettings>) {
+  const { error } = await supabase.from('app_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1);
+  if (error) throw new Error(error.message);
+}
+
+export interface Health {
+  last_poll_ok_at: string | null;
+  polls_24h: number;
+  failed_polls_24h: number;
+  new_ads_24h: number;
+  active_ads: number;
+  deals: number;
+  ad_pages_queued: number;
+  backfill_status: string | null;
+  scanning_paused: boolean;
+}
+
+export async function fetchHealth() {
+  const { data, error } = await supabase.from('scraper_health').select('*').single();
+  if (error) throw new Error(error.message);
+  return data as Health;
+}
