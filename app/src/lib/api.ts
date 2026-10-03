@@ -146,7 +146,7 @@ export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
 }
 
 /** median = what private sellers ask (shop prices scaled down by the shop markup); shop_median = what shops ask */
-export interface Market { median: number; p25: number; p75: number; sample_size: number; shop_median: number | null; label: string }
+export interface Market { median: number; p25: number; p75: number; sample_size: number; shop_median: number | null; low_price: number | null; label: string }
 
 export async function fetchAd(id: string) {
   const { data: ad, error } = await supabase.from('listings')
@@ -155,15 +155,18 @@ export async function fetchAd(id: string) {
       'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,llm_checked_at,status')
     .eq('id', id).single();
   if (error) throw new Error(error.message);
+  // feed, level and % as this account sees them (its own levels and comparison price)
+  const { data: mine } = await supabase.from('my_feed').select('feed,tier,pct_below_median').eq('id', id).maybeSingle();
+  if (mine) Object.assign(ad, mine);
   const [{ data: m }, { data: history }] = await Promise.all([
-    supabase.from('listing_market').select('market_product_id,median,p25,p75,sample_size,shop_median').eq('listing_id', id).maybeSingle(),
+    supabase.from('listing_market').select('market_product_id,median,p25,p75,sample_size,shop_median,low_price').eq('listing_id', id).maybeSingle(),
     supabase.from('price_history').select('seen_at,price_lkr').eq('listing_id', id).order('seen_at'),
   ]);
   let market: Market | null = null;
   if (m) {
     const { data: p } = await supabase.from('products').select('brand_label,model_label,storage_gb').eq('id', m.market_product_id).single();
     market = {
-      median: m.median, p25: m.p25, p75: m.p75, sample_size: m.sample_size, shop_median: m.shop_median ?? null,
+      median: m.median, p25: m.p25, p75: m.p75, sample_size: m.sample_size, shop_median: m.shop_median ?? null, low_price: m.low_price ?? null,
       label: p ? `${p.brand_label ?? ''} ${p.model_label ?? ''} ${p.storage_gb}GB`.trim() : '',
     };
   }
@@ -191,6 +194,8 @@ export interface AppSettings {
   show_locked: boolean;
   /** lowest fault severity that sends a phone to Damaged; milder faults stay in Deals, tagged */
   damaged_min_severity: 'minor' | 'major' | 'critical';
+  /** what deals are compared with: the lowest working price (cheap end of clean ads) or the typical price */
+  price_basis: 'low' | 'typical';
   min_sample_size: number;
   poll_interval_minutes: number;
   scanning_paused: boolean;
@@ -229,7 +234,7 @@ export interface UserPrefs {
 }
 
 /** What decides Deals / Suspicious / Damaged, per account (my_feed view, alerts). */
-export type DealSettings = Pick<AppSettings, 'deal_tiers' | 'suspicious_cutoff_pct' | 'damaged_tiers' | 'damaged_min_severity' | 'show_locked'>;
+export type DealSettings = Pick<AppSettings, 'deal_tiers' | 'suspicious_cutoff_pct' | 'damaged_tiers' | 'damaged_min_severity' | 'show_locked' | 'price_basis'>;
 
 export async function fetchMyPrefs() {
   const { data, error } = await supabase.rpc('my_prefs');

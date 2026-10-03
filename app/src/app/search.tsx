@@ -85,7 +85,7 @@ export default function SearchScreen() {
       <FlashList
         data={groupReposts(ads)}
         keyExtractor={c => c.ad.id}
-        renderItem={({ item }) => <DealCard card={item} tierRank={rank} />}
+        renderItem={({ item }) => <DealCard card={item} tierRank={rank} basis={settings?.price_basis ?? 'low'} />}
         ItemSeparatorComponent={Gap}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"

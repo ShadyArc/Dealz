@@ -14,7 +14,7 @@ import { tiersDesc, useStore } from '../../lib/store';
 import { color, font } from '../../theme';
 
 const INTERVALS = [1, 2, 5, 10, 15, 30];
-const DEAL_KEYS = ['deal_tiers', 'suspicious_cutoff_pct', 'damaged_tiers', 'damaged_min_severity', 'show_locked'];
+const DEAL_KEYS = ['deal_tiers', 'suspicious_cutoff_pct', 'damaged_tiers', 'damaged_min_severity', 'show_locked', 'price_basis'];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -66,6 +66,15 @@ export default function SettingsScreen() {
       <View style={styles.group}>
         <SectionTitle>Deal levels</SectionTitle>
         <Card style={{ gap: 4 }}>
+          <Txt style={styles.label}>Compare prices with</Txt>
+          <Segmented label="Price deals are compared with" value={s.price_basis ?? 'low'} accent={color.accent} onAccent={color.onAccent}
+            items={[{ key: 'low', label: 'Lowest working' }, { key: 'typical', label: 'Typical price' }]}
+            onChange={k => save({ price_basis: k as AppSettings['price_basis'] })} />
+          <Txt style={[styles.small, { marginBottom: 8 }]}>
+            {(s.price_basis ?? 'low') === 'low'
+              ? 'Lowest working: the average of the cheapest working phones of that model (the very cheapest 10% left out, they are mostly scams or hidden faults). Fewer deals, all of them really cheap.'
+              : 'Typical: the middle price private sellers ask. More deals, some only a little under the usual price.'}
+          </Txt>
           <Txt style={styles.small}>
             A deal needs both: the % below market and the rupee saving. If an ad meets a level's % but not its rupees,
             it gets the next level it fully meets (or none). Keeps small savings on cheap phones out.

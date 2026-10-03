@@ -92,6 +92,12 @@ export default function AdScreen() {
                 <Txt style={styles.cardValue}>{rs(market.median)}</Txt>
               </View>
               <MarketBar price={ad.price_lkr} median={market.median} p25={market.p25} p75={market.p75} sellers={market.sample_size} />
+              {market.low_price != null && (
+                <View style={styles.between}>
+                  <Txt style={styles.small}>Cheapest working ones go for about</Txt>
+                  <Txt style={[styles.small, { fontFamily: font.bold, color: color.textSoft }]}>{rs(market.low_price)}</Txt>
+                </View>
+              )}
               {market.shop_median != null && (
                 <View style={styles.between}>
                   <Txt style={styles.small}>Shops usually ask</Txt>

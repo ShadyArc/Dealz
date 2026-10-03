@@ -25,3 +25,8 @@ select * from deal_review order by feed, pct_below_median desc limit 50;
 select * from scrape_runs where kind = 'stats' order by id desc limit 3;
 select public.refresh_pricing();  -- run now instead of waiting for the next 10-minute tick
 ```
+
+## Update: private-seller market, lowest working price (Oct 2026)
+- **Market price = what private sellers ask.** Shops ask ~9% more for the same phone (warranty, margin). Each refresh measures the shop markup per brand (median shop/private ratio over models with 5+ of each; overall when a brand has < 5 such models; clamped 1.00–1.25) and divides shop samples by it before the median. `price_stats.shop_markup`, and `shop_median` = what shops ask (shown on the ad page).
+- **Lowest working price** (`price_stats.low_price`) = average of the clean samples between the 10th and 35th percentile (the cheapest 10% are mostly scams, typos and hidden faults); the 25th percentile when there are too few ads.
+- **Deals are compared with the lowest working price by default** (`app_settings.price_basis = 'low'`); each account can switch to the typical price (`user_prefs.deal_settings.price_basis`). `my_feed` and alerts use the account's choice; `listings.pct_below_median` stays against the typical price (AI check selection, stats).

@@ -15,7 +15,10 @@ const SEVERITY: Record<string, { label: string; bg: string; fg: string; border?:
 };
 
 /** tierRank: 0 = strictest tier (orange), 1 = next (green), 2+ = outlined. */
-export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedCard; tierRank: (tier: string | null) => number }) {
+export const DealCard = memo(function DealCard({ card, tierRank, basis = 'low' }: {
+  card: FeedCard; tierRank: (tier: string | null) => number; basis?: 'low' | 'typical';
+}) {
+  const basisLabel = basis === 'low' ? 'working from' : 'market';
   const { ad, more } = card;
   const img = photoUrl(ad.image_base, ad.slug, ad.image_ids[0]);
   const place = ad.location_city ? `${ad.location_city}, ${ad.location_district}` : ad.location_district;
@@ -65,7 +68,7 @@ export const DealCard = memo(function DealCard({ card, tierRank }: { card: FeedC
             <Txt style={styles.price}>{rs(ad.price_lkr)}</Txt>
             {ad.feed === 'damaged' && pct != null
               ? <Txt style={[styles.market, { color: color.damaged, fontFamily: font.bold }]}>{pctAndRs(pct, ad.median, ad.price_lkr)}</Txt>
-              : ad.median != null && <Txt style={styles.market}>market {rs(ad.median)}</Txt>}
+              : ad.median != null && <Txt style={styles.market}>{basisLabel} {rs(ad.median)}</Txt>}
           </View>
         </View>
       </View>

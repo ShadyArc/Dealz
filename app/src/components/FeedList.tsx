@@ -2,6 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { type Feed, type FeedAd, type FeedCard, type FeedFilters, fetchFeed, groupReposts, PAGE } from '../lib/api';
+import { useStore } from '../lib/store';
 import { color } from '../theme';
 import { DealCard } from './DealCard';
 import { Empty, Txt } from './ui';
@@ -27,6 +28,9 @@ export function FeedList({ feed, filters, tier, showLocked, tierRank, header, em
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const req = useRef(0);
+  const { settings, prefs } = useStore();
+  // reload when this account changes its levels or comparison price
+  const levelsKey = JSON.stringify(prefs?.deal_settings ?? {});
 
   const load = useCallback(async (offset: number) => {
     const id = ++req.current;
@@ -41,7 +45,7 @@ export function FeedList({ feed, filters, tier, showLocked, tierRank, header, em
     } finally {
       if (id === req.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [feed, filters, tier, showLocked]);
+  }, [feed, filters, tier, showLocked, levelsKey]);
 
   useEffect(() => {
     setLoading(true);
@@ -55,7 +59,7 @@ export function FeedList({ feed, filters, tier, showLocked, tierRank, header, em
     <FlashList
       data={cards}
       keyExtractor={c => c.ad.id}
-      renderItem={({ item }) => <DealCard card={item} tierRank={tierRank} />}
+      renderItem={({ item }) => <DealCard card={item} tierRank={tierRank} basis={settings?.price_basis ?? 'low'} />}
       ItemSeparatorComponent={Gap}
       contentContainerStyle={styles.content}
       ListHeaderComponent={header}
