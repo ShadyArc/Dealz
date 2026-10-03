@@ -138,6 +138,8 @@ export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
   soft_notes: string[];
   is_replica: boolean;
   detail_fetched_at: string | null;
+  /** set when Gemini read this title + description (M6); its verdict replaces the keyword one */
+  llm_checked_at: string | null;
   status: 'active' | 'removed';
 }
 
@@ -147,7 +149,7 @@ export async function fetchAd(id: string) {
   const { data: ad, error } = await supabase.from('listings')
     .select('id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
       'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,is_locked,' +
-      'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,status')
+      'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,llm_checked_at,status')
     .eq('id', id).single();
   if (error) throw new Error(error.message);
   const [{ data: m }, { data: history }] = await Promise.all([

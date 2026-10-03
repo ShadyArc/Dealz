@@ -46,8 +46,10 @@ The server side is already live; only Firebase is missing. Then Claude builds ap
 4. https://expo.dev → project **dealz** → **Credentials** → Android → **com.shadyarc.dealz** → **FCM V1 service account key → Add a service account key** → upload that JSON → Save.
 5. Tell Claude "done": it builds the new APK; install it over the old app and allow notifications. Alerts tab → **Send a test alert**.
 
-## 5. Anthropic API key for the LLM defect pass (later, M6)
-https://console.anthropic.com → API keys → create one, with a monthly spend limit. Add it as a Supabase Edge Function secret named `ANTHROPIC_API_KEY`: Dashboard → Edge Functions → Secrets.
+## 5. Gemini API key for the AI description check (M6, ≈3 min)
+1. https://aistudio.google.com/apikey → **Create API key** (free tier is enough: ~20–200 requests a day, 10 ads each). Note: on the free tier Google may use prompts to improve its products; the prompts are public ad titles/descriptions only (no seller names or numbers).
+2. Supabase dashboard → project → **Edge Functions → Secrets** → add `GEMINI_API_KEY` = the key. Don't paste it in chat or the repo.
+3. Tell Claude: it runs a test batch, then switches the check on (`app_settings.llm_enabled`). Model: `app_settings.llm_model`; daily request cap: `llm_daily_cap`.
 
 ## 6. On the Android phone (when the real app with notifications ships)
 - Allow notifications for Dealz.

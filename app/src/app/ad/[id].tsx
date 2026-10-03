@@ -13,6 +13,9 @@ import { color, font, radius } from '../../theme';
 
 type Loaded = { ad: AdDetail; market: Market | null; history: { seen_at: string; price_lkr: number | null }[] };
 
+// keyword-pass notes; AI notes are shown as written
+const SOFT_NOTES: Record<string, string> = { 'parts replaced': 'Some parts were replaced', 'no bill / box': 'No bill or box' };
+
 export default function AdScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -101,12 +104,14 @@ export default function AdScreen() {
           <Card style={{ gap: 10 }}>
             <Txt style={styles.cardTitle}>Checks</Txt>
             {!checked && <Check icon="clock" tint={color.textFaint} text="Description not checked yet. Only the title has been checked so far." />}
+            {checked && ad.llm_checked_at && <Check icon="cpu" tint={color.accent} text="Title and description read by AI" />}
             {ad.defect_reasons.length > 0
               ? ad.defect_reasons.map(r => ad.feed === 'damaged'
                 ? <Check key={r} icon="alert-octagon" tint={color.damaged} text={`Mentions: ${r}`} />
                 : <Check key={r} icon="alert-triangle" tint={color.warn} text={`Mentions: ${r} (small fault, kept in Deals)`} />)
-              : checked && <Check icon="check" tint={color.great} text="No defect, lock or replica words in the title or description" />}
-            {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={n === 'parts replaced' ? 'Some parts were replaced' : 'No bill or box'} />)}
+              : checked && <Check icon="check" tint={color.great}
+                  text={ad.llm_checked_at ? 'No faults, locks or copies mentioned' : 'No defect, lock or replica words in the title or description'} />}
+            {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={SOFT_NOTES[n] ?? n.charAt(0).toUpperCase() + n.slice(1)} />)}
             {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text="Listed as Brand New but priced like a used phone. Ask if it's really new." />}
             {ad.brand === 'google' && <Check icon="alert-triangle" tint={color.warn} text="Imported Pixels are often carrier-locked. Ask the seller before you go." />}
           </Card>
@@ -155,7 +160,7 @@ function RoundButton({ icon, label, onPress }: { icon: 'chevron-left' | 'share';
   );
 }
 
-function Check({ icon, tint, text }: { icon: 'check' | 'clock' | 'alert-octagon' | 'alert-triangle' | 'info'; tint: string; text: string }) {
+function Check({ icon, tint, text }: { icon: 'check' | 'cpu' | 'clock' | 'alert-octagon' | 'alert-triangle' | 'info'; tint: string; text: string }) {
   return (
     <View style={styles.check}>
       <Feather name={icon} size={17} color={tint} style={{ marginTop: 1 }} />
