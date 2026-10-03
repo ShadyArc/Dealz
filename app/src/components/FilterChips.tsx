@@ -6,8 +6,8 @@ import { useStore } from '../lib/store';
 import { Chip } from './ui';
 
 const SORTS: { key: Sort; label: string }[] = [
-  { key: 'best', label: 'Best deal first' },
   { key: 'newest', label: 'Newest first' },
+  { key: 'best', label: 'Best deal first' },
   { key: 'price', label: 'Cheapest first' },
 ];
 

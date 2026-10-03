@@ -8,7 +8,7 @@ interface Store {
   reloadSettings: () => Promise<void>;
 }
 
-export const EMPTY_FILTERS: FeedFilters = { district: null, brands: [], minPrice: null, maxPrice: null, sort: 'best' };
+export const EMPTY_FILTERS: FeedFilters = { district: null, brands: [], minPrice: null, maxPrice: null, sort: 'newest' };
 
 const Ctx = createContext<Store | null>(null);
 
@@ -33,7 +33,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setFilters(f => ({
           ...f,
           district: s.feed_defaults?.districts?.[0] ?? null,
-          sort: s.feed_defaults?.sort ?? 'best',
+          sort: s.feed_defaults?.sort ?? 'newest',
         }));
       } catch {
         // keep defaults
