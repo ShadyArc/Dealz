@@ -5,7 +5,7 @@
 // Needs the Edge Function secret GEMINI_API_KEY; the model comes from app_settings.llm_model.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { type LlmAd, parseVerdicts, requestBody, verdictRow } from '../../../scraper/src/llm.ts';
+import { type AdKind, kindOf, type LlmAd, parseVerdicts, requestBody, verdictRow } from '../../../scraper/src/llm.ts';
 
 const BATCH = 10;
 
@@ -34,18 +34,25 @@ Deno.serve(async req => {
 async function check(key: string) {
   const next = await rpc<{ model: string; ads: LlmAd[] } | null>('llm_next', { p_limit: BATCH });
   if (!next?.ads?.length) return;
+  // phones and graphics cards have different fault lists: one request per kind
+  for (const kind of ['phone', 'gpu'] as AdKind[]) {
+    const ads = next.ads.filter(a => kindOf(a) === kind);
+    if (ads.length) await checkBatch(key, next.model, ads, kind);
+  }
+}
 
-  const ids = next.ads.map(a => a.id);
+async function checkBatch(key: string, model: string, ads: LlmAd[], kind: AdKind) {
+  const ids = ads.map(a => a.id);
   const started = Date.now();
   let status = 0;
   let usage: unknown = null;
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(next.model)}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify(requestBody(next.ads)),
+        body: JSON.stringify(requestBody(ads, kind)),
         signal: AbortSignal.timeout(50_000),
       },
     );
@@ -56,10 +63,10 @@ async function check(key: string) {
     const text = (body?.candidates?.[0]?.content?.parts ?? [])
       .filter((p: { thought?: boolean; text?: string }) => !p.thought && p.text)
       .map((p: { text: string }) => p.text).join('');
-    const verdicts = parseVerdicts(text, ids);
-    await rpc('llm_apply', { p_rows: verdicts.map(verdictRow) });
+    const verdicts = parseVerdicts(text, ids, kind);
+    await rpc('llm_apply', { p_rows: verdicts.map(v => verdictRow(v, kind)) });
     await rpc('llm_log', { p_ads: ids.length, p_checked: verdicts.length, p_status: status, p_error: null, p_usage: usage, p_ms: Date.now() - started });
-    console.log(`checked ${verdicts.length}/${ids.length} in ${Date.now() - started} ms`);
+    console.log(`checked ${verdicts.length}/${ids.length} ${kind} ads in ${Date.now() - started} ms`);
   } catch (e) {
     console.error(e);
     await rpc('llm_log', { p_ads: ids.length, p_checked: 0, p_status: status, p_error: String(e).slice(0, 500), p_usage: usage, p_ms: Date.now() - started })

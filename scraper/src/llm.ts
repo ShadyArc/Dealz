@@ -4,17 +4,21 @@
 // Pure functions here (request body, parsing); the Edge Function `llm-check` does the I/O.
 
 import type { Severity } from './defects.ts';
-import { FAULT_CODES, FAULTS, type FaultCode, LOCK_CODES, LOCKS, type LockCode } from './faults.ts';
+import { FAULT_CODES, FAULTS, type FaultCode, GPU_FAULT_CODES, GPU_FAULTS, type GpuFaultCode, LOCK_CODES, LOCKS, type LockCode } from './faults.ts';
 
 export interface LlmAd {
   id: string;
+  category_id?: number;      // 2003 phones (default), 9021 graphics cards
   title: string;
   description: string | null;
   condition: string | null;
   price_lkr: number | null;
 }
 
-export interface Fault { fault: FaultCode; detail: string }
+export interface Fault { fault: FaultCode | GpuFaultCode; detail: string }
+
+export type AdKind = 'phone' | 'gpu';
+export const kindOf = (ad: { category_id?: number | null }): AdKind => (ad.category_id === 9021 ? 'gpu' : 'phone');
 
 export interface Verdict {
   id: string;
@@ -77,6 +81,37 @@ export const RESPONSE_SCHEMA = {
   required: ['results'],
 };
 
+const gpuFaultList = GPU_FAULT_CODES.map(c => `  ${c}: ${GPU_FAULTS[c].label}`).join('\n');
+
+export const GPU_PROMPT = `You check used graphics card (GPU / "VGA card") ads from ikman.lk (Sri Lanka) for a buyer hunting below-market deals.
+Ads are in English, Sinhala or Singlish (Sinhala in Latin letters, e.g. "aulak na" = no problem, "wada karanne na" = not working).
+For each ad decide, from the title and description only:
+- not_phone: true if the ad is NOT one graphics card for sale: several different cards in one ad, a whole PC or other parts, a monitor, cable, adapter or accessory, a "wanted"/buying ad, or exchange only.
+- replica: true if the card is fake or rebranded (e.g. a GT 730 sold as a GTX 1050 Ti).
+- lock: always null.
+- faults: each thing wrong with the card NOW, as one of these codes:
+${gpuFaultList}
+  no_output ONLY when the card itself gives no display / isn't detected / is dead; a fan that doesn't spin is fan_fault, never no_output.
+  For each fault add "detail": 2-6 English words in the seller's terms; for "other" it names the problem.
+- notes: facts a buyer wants that are not faults: "used for mining", "repaired before", "repasted", warranty left, "no box". Max 3; empty if none.
+Negations matter: "no issues", "100% working", "never mined" mean no fault or note. Shop boilerplate is not a fault of this card.
+Do not guess: if the text doesn't say it, it is not a fault. Return one result per ad, same ids.`;
+
+/** Same answer shape as phones; only the fault codes differ. */
+export function responseSchema(kind: AdKind) {
+  if (kind === 'phone') return RESPONSE_SCHEMA;
+  const item = RESPONSE_SCHEMA.properties.results.items;
+  return {
+    ...RESPONSE_SCHEMA,
+    properties: { results: { ...RESPONSE_SCHEMA.properties.results, items: { ...item, properties: {
+      ...item.properties,
+      lock: { type: 'null' },
+      faults: { ...item.properties.faults, items: { ...item.properties.faults.items, properties: {
+        fault: { type: 'string', enum: GPU_FAULT_CODES }, detail: { type: 'string' } } } },
+    } } } },
+  };
+}
+
 const MAX_DESC = 1500; // characters per ad; long shop blurbs add cost, not signal
 
 export function adsPrompt(ads: LlmAd[]): string {
@@ -89,24 +124,25 @@ export function adsPrompt(ads: LlmAd[]): string {
 }
 
 /** Body for POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent */
-export function requestBody(ads: LlmAd[]) {
+export function requestBody(ads: LlmAd[], kind: AdKind = 'phone') {
   return {
-    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    systemInstruction: { parts: [{ text: kind === 'gpu' ? GPU_PROMPT : SYSTEM_PROMPT }] },
     contents: [{ role: 'user', parts: [{ text: adsPrompt(ads) }] }],
     generationConfig: {
       temperature: 0,
       responseMimeType: 'application/json',
-      responseJsonSchema: RESPONSE_SCHEMA,
+      responseJsonSchema: responseSchema(kind),
     },
   };
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const isFault = (v: unknown): v is FaultCode => typeof v === 'string' && v in FAULTS;
+const faultTable = (kind: AdKind): Record<string, { label: string; severity: Severity }> => (kind === 'gpu' ? GPU_FAULTS : FAULTS);
 const isLock = (v: unknown): v is LockCode => typeof v === 'string' && v in LOCKS;
 
 /** Model reply text → verdicts for the asked ids only (unknown ids, codes and junk are dropped). */
-export function parseVerdicts(text: string, ids: string[]): Verdict[] {
+export function parseVerdicts(text: string, ids: string[], kind: AdKind = 'phone'): Verdict[] {
+  const table = faultTable(kind);
   const json = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''));
   const list: unknown[] = Array.isArray(json) ? json : Array.isArray(json?.results) ? json.results : [];
   const want = new Set(ids);
@@ -118,15 +154,15 @@ export function parseVerdicts(text: string, ids: string[]): Verdict[] {
     const seen = new Set<string>();
     const faults = (Array.isArray(v.faults) ? v.faults : [])
       .map(f => f as Record<string, unknown>)
-      .filter(f => isFault(f?.fault))
-      .map(f => ({ fault: f.fault as FaultCode, detail: str(f.detail, 60) }))
+      .filter(f => typeof f?.fault === 'string' && f.fault in table)
+      .map(f => ({ fault: f.fault as Fault['fault'], detail: str(f.detail, 60) }))
       .filter(f => (f.fault === 'other' ? f.detail : !seen.has(f.fault)) && seen.add(f.fault))
       .slice(0, 6);
     out.set(id, {
       id,
       not_phone: v.not_phone === true,
       replica: v.replica === true,
-      lock: isLock(v.lock) ? v.lock : null,
+      lock: kind === 'phone' && isLock(v.lock) ? v.lock : null,
       faults,
       notes: (Array.isArray(v.notes) ? v.notes : []).map(n => str(n, 60)).filter(Boolean).slice(0, 3),
     });
@@ -137,18 +173,20 @@ export function parseVerdicts(text: string, ids: string[]): Verdict[] {
 const RANK: Record<Severity, number> = { minor: 1, major: 2, critical: 3 };
 
 /** Shown label of a fault: the shared label; "other" uses the model's words. */
-export function faultLabel(f: Fault): string {
-  if (f.fault !== 'other') return FAULTS[f.fault].label;
+export function faultLabel(f: Fault, kind: AdKind = 'phone'): string {
+  const table = faultTable(kind);
+  if (f.fault !== 'other') return table[f.fault].label;
   const d = f.detail.replace(/[^\p{L}\p{N} /&'-]/gu, '').trim();
-  return d ? d.charAt(0).toUpperCase() + d.slice(1) : FAULTS.other.label;
+  return d ? d.charAt(0).toUpperCase() + d.slice(1) : table.other.label;
 }
 
 /** Verdict → the listing columns the keyword pass would have set. */
-export function verdictRow(v: Verdict) {
-  const reasons = v.faults.map(faultLabel);
+export function verdictRow(v: Verdict, kind: AdKind = 'phone') {
+  const table = faultTable(kind);
+  const reasons = v.faults.map(f => faultLabel(f, kind));
   let severity: Severity | null = null;
   for (const f of v.faults) {
-    const s = FAULTS[f.fault].severity;
+    const s = table[f.fault].severity;
     if (!severity || RANK[s] > RANK[severity]) severity = s;
   }
   if (v.lock) {
@@ -163,7 +201,8 @@ export function verdictRow(v: Verdict) {
     is_replica: v.replica,
     is_not_phone: v.not_phone,
     defect_severity: severity,
-    defect_reasons: [...new Set([...(v.replica ? ['replica'] : []), ...(v.not_phone ? ['not a phone for sale'] : []), ...reasons])],
+    defect_reasons: [...new Set([...(v.replica ? [kind === 'gpu' ? 'fake / rebranded card' : 'replica'] : []),
+      ...(v.not_phone ? [kind === 'gpu' ? 'not one card for sale' : 'not a phone for sale'] : []), ...reasons])],
     soft_notes: v.notes,
     llm_result: v,
   };

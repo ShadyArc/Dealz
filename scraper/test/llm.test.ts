@@ -64,3 +64,18 @@ test('the request uses the shared codes', () => {
   assert.ok(item.lock.enum.includes('bypassed'));
   assert.match(requestBody([ad]).systemInstruction.parts[0].text, /never wont_power_on/);
 });
+
+test('graphics cards get their own prompt and fault list', () => {
+  const body = requestBody([{ ...ad, category_id: 9021 }], 'gpu');
+  assert.match(body.systemInstruction.parts[0].text, /graphics card/);
+  const item = body.generationConfig.responseJsonSchema.properties.results.items.properties;
+  assert.ok(item.faults.items.properties.fault.enum.includes('artifacts'));
+  assert.ok(!item.faults.items.properties.fault.enum.includes('face_id'));
+  const v = parseVerdicts(JSON.stringify({ results: [{ id: 'g1', not_phone: false, replica: false, lock: 'mdm',
+    faults: [{ fault: 'fan_fault', detail: 'one fan noisy' }, { fault: 'face_id', detail: 'x' }], notes: ['used for mining'] }] }), ['g1'], 'gpu');
+  assert.equal(v[0].lock, null);
+  assert.deepEqual(v[0].faults, [{ fault: 'fan_fault', detail: 'one fan noisy' }]);
+  const row = verdictRow(v[0], 'gpu');
+  assert.deepEqual(row.defect_reasons, ['Fan fault']);
+  assert.equal(row.defect_severity, 'minor');
+});

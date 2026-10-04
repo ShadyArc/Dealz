@@ -3,6 +3,7 @@
 // Pure functions so they run the same under Node (tests, CLI) and Deno (Edge Function).
 
 import { classify } from './defects.ts';
+import { classifyGpu, GPU_CATEGORY, gpuCondition, identifyGpu } from './gpu.ts';
 import { type Identified, identifyDetail, type Taxonomy } from './identify.ts';
 import { canonicalModelKey } from './normalize.ts';
 import type { AdDetail, ListItem, ListPage, TaxonomyBrand } from './parse.ts';
@@ -18,6 +19,7 @@ interface ClassRow {
 }
 
 interface IdentityRow {
+  category_id: number;  // 2003 phones, 9021 graphics cards (gpu.ts)
   brand: string | null;
   brand_label: string | null;
   model: string | null;
@@ -69,8 +71,11 @@ export interface DetailRow extends IdentityRow, ClassRow {
 
 export interface TaxonomyRow { brand: string; brand_label: string; ikman_key: string; model: string; model_label: string; ad_count: number }
 
+export const PHONE_CATEGORY = 2003;
+
 function identityRow(id: Identified): IdentityRow {
   return {
+    category_id: PHONE_CATEGORY,
     brand: id.brand, brand_label: id.brandLabel, model: id.model, model_label: id.modelLabel,
     model_source: id.modelSource, storage_gb: id.storageGb, ram_gb: id.ramGb, condition: id.condition,
   };
@@ -89,8 +94,27 @@ function classRow(title: string, description: string, adType: string): ClassRow 
   };
 }
 
-/** List-page ad -> row. List pages have no description, so only the title is classified. */
-export function listRow(it: ListItem, tax: Taxonomy): ListRow {
+/** Graphics card identity + keyword faults (title, and the description once the ad page is read). */
+function gpuRows(title: string, description: string, condition: string, adType: string): IdentityRow & ClassRow {
+  const g = identifyGpu(title, description);
+  const c = classifyGpu(title, description);
+  return {
+    category_id: GPU_CATEGORY,
+    brand: g.brand, brand_label: g.brandLabel, model: g.model, model_label: g.modelLabel,
+    model_source: g.model ? 'title' : null, storage_gb: g.vramGb, ram_gb: null, condition,
+    is_defective: c.defective,
+    is_locked: false,
+    is_replica: c.replica,
+    // an ad for several different cards (or not a card at all) is no single product to price
+    is_not_phone: c.notPhone || g.multi || adType !== 'for_sale',
+    defect_severity: c.severity,
+    defect_reasons: [...(g.multi ? ['several cards in one ad'] : []), ...c.reasons],
+    soft_notes: c.softNotes,
+  };
+}
+
+/** The fields of a list-page ad that don't depend on what is being sold. */
+function listBase(it: ListItem) {
   return {
     id: it.id,
     slug: it.slug,
@@ -111,9 +135,12 @@ export function listRow(it: ListItem, tax: Taxonomy): ListRow {
     details: it.details,
     image_base: it.imageBase,
     image_ids: it.imageIds,
-    ...identityRow(tax.identifyListItem(it)),
-    ...classRow(it.title, '', it.adType),
   };
+}
+
+/** List-page ad -> row. List pages have no description, so only the title is classified. */
+export function listRow(it: ListItem, tax: Taxonomy): ListRow {
+  return { ...listBase(it), ...identityRow(tax.identifyListItem(it)), ...classRow(it.title, '', it.adType) };
 }
 
 /** Unique ads of a page (pinned top ads repeat across pages and may belong to other slices). */
@@ -124,6 +151,23 @@ export function pageRows(page: ListPage, tax: Taxonomy): ListRow[] {
     if (seen.has(it.id)) continue;
     seen.add(it.id);
     rows.push(listRow(it, tax));
+  }
+  return rows;
+}
+
+/** Graphics card list-page ad -> row (condition comes from the "Used" / "Brand New" chip). */
+export function gpuListRow(it: ListItem): ListRow {
+  return { ...listBase(it), ...gpuRows(it.title, '', gpuCondition(it.details), it.adType) };
+}
+
+/** Unique ads of a VGA Cards page. Pinned top ads from other categories are skipped. */
+export function gpuPageRows(page: ListPage): ListRow[] {
+  const seen = new Set<string>();
+  const rows: ListRow[] = [];
+  for (const it of [...page.ads, ...page.topAds]) {
+    if (seen.has(it.id) || (it.categoryId != null && it.categoryId !== 902)) continue;
+    seen.add(it.id);
+    rows.push(gpuListRow(it));
   }
   return rows;
 }
@@ -146,8 +190,9 @@ export function detailRow(ad: AdDetail): DetailRow {
     is_auth_dealer: ad.isAuthDealer,
     is_verified: ad.isVerified,
     ad_type: ad.adType,
-    ...identityRow(identifyDetail(ad)),
-    ...classRow(ad.title, ad.description, ad.adType),
+    ...(ad.categoryId === 902
+      ? gpuRows(ad.title, ad.description, ad.condition, ad.adType)
+      : { ...identityRow(identifyDetail(ad)), ...classRow(ad.title, ad.description, ad.adType) }),
   };
 }
 

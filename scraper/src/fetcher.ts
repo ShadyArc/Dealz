@@ -94,6 +94,12 @@ export function listUrl(o: {
   return `${IKMAN}/en/ads/${parts.join('/')}${page}`;
 }
 
+/** ikman's VGA Cards section (an item type of Computer Accessories, as a plain path robots.txt allows). */
+export function gpuListUrl(page = 1): string {
+  if (page > MAX_PAGE) throw new Error(`page ${page} beyond ikman cap ${MAX_PAGE}`);
+  return `${IKMAN}/en/ads/i/sri-lanka/computer-accessories/vga-cards${page > 1 ? `?page=${page}` : ''}`;
+}
+
 export function adUrl(slug: string): string {
   return `${IKMAN}/en/ad/${slug}`;
 }

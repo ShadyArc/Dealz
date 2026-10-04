@@ -9,9 +9,9 @@ export type FlagKind = 'defect' | 'locked' | 'replica' | 'not_phone' | 'soft';
 
 export interface Flag { kind: FlagKind; severity: Severity; reason: string; match: string }
 
-interface Rule { kind: FlagKind; severity: Severity; reason: string; re: RegExp }
+export interface Rule { kind: FlagKind; severity: Severity; reason: string; re: RegExp }
 
-const r = (kind: FlagKind, severity: Severity, reason: string, re: RegExp): Rule => ({ kind, severity, reason, re });
+export const r = (kind: FlagKind, severity: Severity, reason: string, re: RegExp): Rule => ({ kind, severity, reason, re });
 
 const f = (code: FaultCode, re: RegExp): Rule => r('defect', FAULTS[code].severity, FAULTS[code].label, re);
 const l = (code: LockCode, re: RegExp): Rule => r('locked', LOCKS[code].severity, LOCKS[code].label, re);
@@ -19,11 +19,11 @@ const l = (code: LockCode, re: RegExp): Rule => r('locked', LOCKS[code].severity
 // A part of the phone (named before "not working" / "dead" / "issue"), so "Touch ID not working"
 // is a Touch ID fault and never "won't turn on".
 // "Selfie camera & sound/speaker are not working": other parts may sit between a part and the verb.
-const LIST = String.raw`(?:\s*(?:&|and|,|/|\+)\s*[a-z]+(?:\s[a-z]+)?)*\s*(?:is\s*|are\s*)?`;
-const BAD = String.raw`(?:not\s*working|doesn'?t\s*work|dead|issues?|problems?|faulty|fault|error|off|unavailable|disabled|missing|weak)`;
+export const LIST = String.raw`(?:\s*(?:&|and|,|/|\+)\s*[a-z]+(?:\s[a-z]+)?)*\s*(?:is\s*|are\s*)?`;
+export const BAD = String.raw`(?:not\s*working|doesn'?t\s*work|dead|issues?|problems?|faulty|fault|error|off|unavailable|disabled|missing|weak)`;
 
 // Order matters only for readability; all rules are evaluated.
-const RULES: Rule[] = [
+export const PHONE_RULES: Rule[] = [
   // Replica / fake
   r('replica', 'critical', 'replica', /\b(replica|first\s*copy|master\s*copy|1st\s*copy|clone|dummy\s*phone|dummy|a\+\s*copy|aaa\s*(quality|copy|replica)?)\b/i),
   r('replica', 'critical', 'replica', /\bcopy\s*(phone|model|iphone)\b/i),
@@ -76,12 +76,12 @@ const RULES: Rule[] = [
 // Phrases that negate a defect match ("no issues", "issue free", "zero problems").
 const NEGATIONS = /\b(no|zero|without|any|0)\s*(issues?|problems?|faults?|scratch(es)?|repairs?)\b|\b(issue|problem|fault)s?\s*free\b|\bnever\s*(repaired|opened)\b/gi;
 
-export function detectFlags(title: string, description = ''): Flag[] {
+export function detectFlags(title: string, description = '', rules: Rule[] = PHONE_RULES): Flag[] {
   const text = `${title}\n${description}`.replace(NEGATIONS, ' ');
   const flags: Flag[] = [];
   const seen = new Set<string>();
   const titleOnly = title.replace(NEGATIONS, ' ');
-  for (const rule of RULES) {
+  for (const rule of rules) {
     const m = (rule.kind === 'not_phone' ? titleOnly : text).match(rule.re);
     if (!m) continue;
     const key = `${rule.kind}:${rule.reason}`;
@@ -106,8 +106,8 @@ export interface Classification {
 
 const RANK: Record<Severity, number> = { minor: 1, major: 2, critical: 3 };
 
-export function classify(title: string, description = ''): Classification {
-  const flags = detectFlags(title, description);
+export function classify(title: string, description = '', rules: Rule[] = PHONE_RULES): Classification {
+  const flags = detectFlags(title, description, rules);
   const hard = flags.filter(f => f.kind === 'defect' || f.kind === 'locked');
   let severity: Severity | null = null;
   for (const f of hard) if (!severity || RANK[f.severity] > RANK[severity]) severity = f.severity;

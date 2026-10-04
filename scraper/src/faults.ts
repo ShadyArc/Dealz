@@ -43,3 +43,20 @@ export const LOCKS = {
 
 export type LockCode = keyof typeof LOCKS;
 export const LOCK_CODES = Object.keys(LOCKS) as LockCode[];
+
+// Graphics cards: their own faults (the phone list doesn't fit: no screen, Face ID or SIM).
+export const GPU_FAULTS = {
+  no_output: { label: 'Dead / no display output', severity: 'critical' },
+  for_parts: { label: 'Sold for parts', severity: 'critical' },
+  artifacts: { label: 'Artifacts on screen', severity: 'major' },
+  crashes: { label: 'Crashes / driver errors', severity: 'major' },
+  overheating: { label: 'Overheating', severity: 'major' },
+  power_issue: { label: 'Power issue', severity: 'major' },
+  vram_fault: { label: 'VRAM / memory fault', severity: 'major' },
+  physical_damage: { label: 'Physical damage (board / connector)', severity: 'major' },
+  fan_fault: { label: 'Fan fault', severity: 'minor' },
+  other: { label: 'Other fault', severity: 'major' },
+} as const satisfies Record<string, { label: string; severity: Severity }>;
+
+export type GpuFaultCode = keyof typeof GPU_FAULTS;
+export const GPU_FAULT_CODES = Object.keys(GPU_FAULTS) as GpuFaultCode[];

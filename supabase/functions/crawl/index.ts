@@ -7,9 +7,9 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CAP, type Slice, splitSlice } from '../../../scraper/src/crawl.ts';
-import { adUrl, BlockedError, Fetcher, GoneError, listUrl, MAX_PAGE } from '../../../scraper/src/fetcher.ts';
+import { adUrl, BlockedError, Fetcher, GoneError, gpuListUrl, listUrl, MAX_PAGE } from '../../../scraper/src/fetcher.ts';
 import { Taxonomy } from '../../../scraper/src/identify.ts';
-import { detailRow, mergeBrands, pageRows, type TaxonomyRow, taxonomyRows } from '../../../scraper/src/ingest.ts';
+import { detailRow, gpuPageRows, mergeBrands, pageRows, type TaxonomyRow, taxonomyRows } from '../../../scraper/src/ingest.ts';
 import { parseAdPage, parseListPage } from '../../../scraper/src/parse.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -18,6 +18,7 @@ const BUDGET_MS = 45_000; // stop starting new requests after this
 const LOCK_SECONDS = 120; // longer than budget + one slow request
 const BLOCK_PAUSE_MINUTES = 60;
 const POLL_MAX_PAGES = 3;
+const GPU_SWEEP_PAGES = 3; // VGA Cards pages per poll while the daily sweep runs (~27 pages in all)
 
 type Mode = 'backfill' | 'details' | 'poll';
 const MODES: Mode[] = ['backfill', 'details', 'poll'];
@@ -173,6 +174,22 @@ async function pollTick(f: Fetcher, inBudget: () => boolean) {
         p_run_id: runId, p_items: pageRows(lp, new Taxonomy(mergeBrands(stored, lp))),
       });
       if (res.new === 0) break;
+    }
+
+    // Graphics cards (ikman VGA Cards): the newest page every poll, plus a daily sweep of all pages
+    // a few at a time, so ads that disappeared are noticed (public.gpu_sweep_* keep the place).
+    if (inBudget()) {
+      const lp = parseListPage(await f.get(gpuListUrl(1)));
+      if (lp.ok) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
+    }
+    for (let n = 0; n < GPU_SWEEP_PAGES && inBudget(); n++) {
+      const page = await rpc<number | null>('gpu_sweep_next');
+      if (!page) break;
+      const lp = parseListPage(await f.get(gpuListUrl(page)));
+      if (!lp.ok) throw new Error(lp.error);
+      const last = page >= Math.min(Math.ceil(lp.total / lp.pageSize), MAX_PAGE) || (page > 1 && lp.activePage !== page);
+      if (lp.activePage === page) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
+      await rpc('gpu_sweep_done', { p_page: page, p_last: last });
     }
 
     const { data: fresh, error } = await db.from('listings').select('id, slug')
