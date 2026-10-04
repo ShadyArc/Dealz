@@ -199,6 +199,8 @@ export async function fetchBrands() {
 export interface Tier { name: string; minPct: number; minRs?: number }
 export interface AppSettings {
   deal_tiers: Tier[];
+  /** graphics cards: same idea, smaller rupee minimums (cards cost less than phones) */
+  gpu_deal_tiers: Tier[];
   suspicious_cutoff_pct: number;
   damaged_tiers: Tier[];
   show_locked: boolean;
@@ -248,7 +250,7 @@ export interface UserPrefs {
 }
 
 /** What decides Deals / Suspicious / Damaged, per account (my_feed view, alerts). */
-export type DealSettings = Pick<AppSettings, 'deal_tiers' | 'suspicious_cutoff_pct' | 'damaged_tiers' | 'damaged_min_severity' | 'show_locked' | 'price_basis'>;
+export type DealSettings = Pick<AppSettings, 'deal_tiers' | 'gpu_deal_tiers' | 'suspicious_cutoff_pct' | 'damaged_tiers' | 'damaged_min_severity' | 'show_locked' | 'price_basis'>;
 
 export async function fetchMyPrefs() {
   const { data, error } = await supabase.rpc('my_prefs');
