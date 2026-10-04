@@ -7,6 +7,9 @@
 --   - alerts for cards only when the account turns them on (notification_prefs.includeGpus);
 --   - the AI check gets each ad's category (cards have their own fault list).
 
+insert into public.categories (id, slug, name, enabled) values (9021, 'vga-cards', 'Graphics Cards', true)
+on conflict (id) do nothing;
+
 create or replace function public.product_for_cat(p_category int, p_brand text, p_brand_label text, p_model text,
   p_model_label text, p_storage_gb integer, p_condition text) returns bigint
 language plpgsql set search_path = public as $$

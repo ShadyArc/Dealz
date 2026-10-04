@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CategorySwitch } from '../../components/CategorySwitch';
 import { FeedList } from '../../components/FeedList';
 import { FilterChips } from '../../components/FilterChips';
 import { Segmented, Txt } from '../../components/ui';
@@ -18,6 +19,8 @@ export default function DamagedScreen() {
   const [level, setLevel] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const current = level ?? tiers[0]?.name ?? 'Slightly low';
+  const isGpu = filters.category === 'gpu';
+  const things = isGpu ? 'Graphics cards' : 'Phones';
 
   const refreshCounts = useCallback(() => {
     fetchTierCounts('damaged', filters, tiers.map(t => t.name), showLocked).then(setCounts).catch(() => {});
@@ -34,18 +37,21 @@ export default function DamagedScreen() {
       <View>
         <Txt style={styles.h1} accessibilityRole="header">Damaged</Txt>
         <Txt style={styles.sub}>
-          {settings?.damaged_min_severity === 'minor' ? 'Phones with any fault' : settings?.damaged_min_severity === 'critical' ? 'Dead, locked or for-parts phones' : 'Phones with a real fault'}, priced against working ones
+          {settings?.damaged_min_severity === 'minor' ? `${things} with any fault` : settings?.damaged_min_severity === 'critical' ? `Dead${isGpu ? '' : ', locked'} or for-parts ${things.toLowerCase()}` : `${things} with a real fault`}, priced against working ones
         </Txt>
       </View>
+      <CategorySwitch />
       <FilterChips />
       <Segmented label="How far below market" value={current} onChange={setLevel} accent={color.damaged} onAccent={color.onDamaged}
         items={tiers.map((t, i) => ({ key: t.name, label: t.name, sub: counts[t.name] != null ? `${range(i)} · ${counts[t.name]}` : range(i) }))} />
-      <View style={styles.lockRow}>
-        <Txt style={styles.sub}>{showLocked ? 'Locked and blacklisted phones shown' : 'Locked and blacklisted phones hidden'}</Txt>
-        <Pressable onPress={() => router.navigate('/settings')} accessibilityRole="link" hitSlop={10}>
-          <Txt style={styles.link}>Change</Txt>
-        </Pressable>
-      </View>
+      {!isGpu && (
+        <View style={styles.lockRow}>
+          <Txt style={styles.sub}>{showLocked ? 'Locked and blacklisted phones shown' : 'Locked and blacklisted phones hidden'}</Txt>
+          <Pressable onPress={() => router.navigate('/settings')} accessibilityRole="link" hitSlop={10}>
+            <Txt style={styles.link}>Change</Txt>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 

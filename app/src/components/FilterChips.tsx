@@ -22,8 +22,10 @@ export function FilterChips() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={styles.scroll}>
       <Chip icon="map-pin" label={filters.district ?? 'All of Sri Lanka'} trailing="chevron-down" active={!!filters.district}
         onPress={() => router.push('/filters')} />
-      <Chip label={filters.brands.length ? `${filters.brands.length} brand${filters.brands.length > 1 ? 's' : ''}` : 'Brand'}
-        active={filters.brands.length > 0} onPress={() => router.push('/filters')} />
+      {filters.category !== 'gpu' && (
+        <Chip label={filters.brands.length ? `${filters.brands.length} brand${filters.brands.length > 1 ? 's' : ''}` : 'Brand'}
+          active={filters.brands.length > 0} onPress={() => router.push('/filters')} />
+      )}
       <Chip label={price} active={price !== 'Price'} onPress={() => router.push('/filters')} />
       <Chip icon="arrow-down" label={SORTS[sortIdx < 0 ? 0 : sortIdx].label}
         onPress={() => setFilters({ ...filters, sort: SORTS[(sortIdx + 1) % SORTS.length].key })} />

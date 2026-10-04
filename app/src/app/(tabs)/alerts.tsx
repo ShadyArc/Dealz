@@ -103,6 +103,11 @@ export default function AlertsScreen() {
             <Switch value={!!prefs.includeDamaged} onValueChange={v => save({ includeDamaged: v })} accessibilityLabel="Also alert for damaged phones"
               trackColor={{ true: color.accent, false: color.lineStrong }} thumbColor={color.text} />
           </View>
+          <View style={styles.line}>
+            <Txt style={styles.label}>Graphics card deals too</Txt>
+            <Switch value={!!prefs.includeGpus} onValueChange={v => save({ includeGpus: v })} accessibilityLabel="Also alert for graphics card deals"
+              trackColor={{ true: color.accent, false: color.lineStrong }} thumbColor={color.text} />
+          </View>
         </Card>
       </View>
 

@@ -41,7 +41,13 @@ const FEED_COLS =
   'id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
   'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,soft_notes,is_locked,median,sample_size';
 
+/** What the feeds show: phones, or graphics cards (ikman VGA Cards). */
+export type Category = 'phone' | 'gpu';
+export const CATEGORY_ID: Record<Category, number> = { phone: 2003, gpu: 9021 };
+
 export interface FeedFilters {
+  /** phones unless set */
+  category?: Category;
   district: string | null;
   brands: string[];
   minPrice: number | null;
@@ -53,8 +59,10 @@ export const PAGE = 30;
 
 // my_feed is a view, so query builders are typed loosely here.
 function applyFilters(q: any, f: FeedFilters) {
+  const category = f.category ?? 'phone';
+  q = q.eq('category_id', CATEGORY_ID[category]);
   if (f.district) q = q.eq('location_district', f.district);
-  if (f.brands.length) q = q.in('brand', f.brands);
+  if (category === 'phone' && f.brands.length) q = q.in('brand', f.brands); // phone brands only
   if (f.minPrice != null) q = q.gte('price_lkr', f.minPrice);
   if (f.maxPrice != null) q = q.lte('price_lkr', f.maxPrice);
   return q;
@@ -143,6 +151,8 @@ export interface AdDetail extends Omit<FeedAd, 'median' | 'sample_size'> {
   /** set when Gemini read this title + description (M6); its verdict replaces the keyword one */
   llm_checked_at: string | null;
   status: 'active' | 'removed';
+  /** 2003 phone, 9021 graphics card */
+  category_id: number;
 }
 
 /** median = what private sellers ask (shop prices scaled down by the shop markup); shop_median = what shops ask */
@@ -152,7 +162,7 @@ export async function fetchAd(id: string) {
   const { data: ad, error } = await supabase.from('listings')
     .select('id,url,slug,title,brand,model,storage_gb,condition,price_lkr,location_city,location_district,is_member,shop_name,' +
       'image_base,image_ids,first_seen_at,feed,tier,pct_below_median,defect_severity,defect_reasons,is_locked,' +
-      'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,llm_checked_at,status')
+      'description,attrs,posted_at,view_count,soft_notes,is_replica,detail_fetched_at,llm_checked_at,status,category_id')
     .eq('id', id).single();
   if (error) throw new Error(error.message);
   // feed, level and % as this account sees them (its own levels and comparison price)
@@ -211,6 +221,8 @@ export interface NotificationPrefs {
   priceDrops?: boolean;
   includeSuspicious?: boolean;
   includeDamaged?: boolean;
+  /** graphics card deals too (off unless turned on) */
+  includeGpus?: boolean;
   /** when alerts arrive: at once, bundled every 15 min / hour, or a daily roundup at 7 pm */
   timing?: 'instant' | '15m' | '1h' | 'daily';
 }

@@ -178,18 +178,26 @@ async function pollTick(f: Fetcher, inBudget: () => boolean) {
 
     // Graphics cards (ikman VGA Cards): the newest page every poll, plus a daily sweep of all pages
     // a few at a time, so ads that disappeared are noticed (public.gpu_sweep_* keep the place).
-    if (inBudget()) {
-      const lp = parseListPage(await f.get(gpuListUrl(1)));
-      if (lp.ok) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
-    }
-    for (let n = 0; n < GPU_SWEEP_PAGES && inBudget(); n++) {
-      const page = await rpc<number | null>('gpu_sweep_next');
-      if (!page) break;
-      const lp = parseListPage(await f.get(gpuListUrl(page)));
-      if (!lp.ok) throw new Error(lp.error);
-      const last = page >= Math.min(Math.ceil(lp.total / lp.pageSize), MAX_PAGE) || (page > 1 && lp.activePage !== page);
-      if (lp.activePage === page) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
-      await rpc('gpu_sweep_done', { p_page: page, p_last: last });
+    // A problem here never costs the phone poll (only an ikman block stops the tick).
+    try {
+      if (inBudget()) {
+        const lp = parseListPage(await f.get(gpuListUrl(1)));
+        if (lp.ok) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
+      }
+      for (let n = 0; n < GPU_SWEEP_PAGES && inBudget(); n++) {
+        const page = await rpc<number | null>('gpu_sweep_next');
+        if (!page) break;
+        const lp = parseListPage(await f.get(gpuListUrl(page)));
+        if (!lp.ok) throw new Error(lp.error);
+        const last = page >= Math.min(Math.ceil(lp.total / lp.pageSize), MAX_PAGE) || (page > 1 && lp.activePage !== page);
+        if (lp.activePage === page) await rpc('ingest_list_items', { p_run_id: runId, p_items: gpuPageRows(lp) });
+        await rpc('gpu_sweep_done', { p_page: page, p_last: last });
+      }
+    } catch (e) {
+      if (e instanceof BlockedError) throw e;
+      errors++;
+      notes.push(`graphics cards: ${String(e).slice(0, 200)}`);
+      console.error('graphics cards', e);
     }
 
     const { data: fresh, error } = await db.from('listings').select('id, slug')

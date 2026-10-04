@@ -30,7 +30,7 @@ export default function AdScreen() {
   useEffect(() => {
     fetchAd(id).then(d => {
       setData(d);
-      fetchNewPrice(d.ad.brand, d.ad.model, d.ad.storage_gb).then(setNewPrice).catch(() => {});
+      if (d.ad.category_id !== 9021) fetchNewPrice(d.ad.brand, d.ad.model, d.ad.storage_gb).then(setNewPrice).catch(() => {});
     }).catch(e => setError(String(e.message ?? e)));
   }, [id]);
 
@@ -42,10 +42,20 @@ export default function AdScreen() {
   const place = ad.location_city ? `${ad.location_city}, ${ad.location_district}` : ad.location_district;
   const pct = ad.pct_below_median;
   const checked = !!ad.detail_fetched_at;
+  const isGpu = ad.category_id === 9021;
+  const noun = isGpu ? 'card' : 'phone';
+  // "rtx-3060-ti" -> "RTX 3060 Ti"
+  const chip = ad.model?.split('-').map(w => (/^(ti|super)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w.toUpperCase())).join(' ');
   const specs = [
-    ['Brand', humanize(ad.brand)],
-    ['Model', ad.attrs?.Model ?? humanize(ad.model)],
-    ['Storage', ad.storage_gb ? `${ad.storage_gb >= 1024 ? ad.storage_gb / 1024 + ' TB' : ad.storage_gb + ' GB'}` : 'Not stated'],
+    ...(isGpu ? [
+      ['Chip', chip ? `${humanize(ad.brand)} ${chip}` : 'Not recognised'],
+      ['Memory', ad.storage_gb ? `${ad.storage_gb} GB` : 'Not stated'],
+      ...(ad.attrs?.Brand && ad.attrs.Brand !== 'Other brand' ? [['Card maker', ad.attrs.Brand] as [string, string]] : []),
+    ] as [string, string][] : [
+      ['Brand', humanize(ad.brand)],
+      ['Model', ad.attrs?.Model ?? humanize(ad.model)],
+      ['Storage', ad.storage_gb ? `${ad.storage_gb >= 1024 ? ad.storage_gb / 1024 + ' TB' : ad.storage_gb + ' GB'}` : 'Not stated'],
+    ] as [string, string][]),
     ['Condition', ad.condition === 'new' ? 'Listed as Brand New' : ad.condition === 'refurbished' ? 'Refurbished' : 'Used'],
     ...(ad.attrs?.RAM ? [['RAM (seller)', ad.attrs.RAM] as [string, string]] : []),
     ...(ad.view_count != null ? [['Views on ikman', String(ad.view_count)] as [string, string]] : []),
@@ -62,7 +72,7 @@ export default function AdScreen() {
               onMomentumScrollEnd={e => setPhoto(Math.round(e.nativeEvent.contentOffset.x / width))}
               renderItem={({ item }) => <Image source={item} style={{ width, height: width * 0.72 }} contentFit="cover" transition={150} />} />
           ) : (
-            <View style={styles.center}><Feather name="smartphone" size={56} color="#4A5464" /></View>
+            <View style={styles.center}><Feather name={isGpu ? 'cpu' : 'smartphone'} size={56} color="#4A5464" /></View>
           )}
           <View style={[styles.topBar, { top: insets.top + 8 }]}>
             <RoundButton icon="chevron-left" label="Back" onPress={() => router.back()} />
@@ -125,12 +135,12 @@ export default function AdScreen() {
                 </View>
               )}
               <Txt style={styles.small}>
-                Based on what people are asking for this phone right now. Shop prices are counted without their warranty markup.
+                Based on what people are asking for this {noun} right now. Shop prices are counted without their warranty markup.
                 {ad.feed === 'damaged' ? " This one has a fault, so it's compared with working ones." : ''}
               </Txt>
             </Card>
           ) : (
-            <Card><Txt style={styles.small}>Not enough ads for this exact phone yet to tell its usual price.</Txt></Card>
+            <Card><Txt style={styles.small}>Not enough ads for this exact {noun} yet to tell its usual price.</Txt></Card>
           )}
 
           <Card style={{ gap: 10 }}>
@@ -144,7 +154,7 @@ export default function AdScreen() {
               : checked && <Check icon="check" tint={color.great}
                   text={ad.llm_checked_at ? 'No faults, locks or fakes mentioned' : 'No faults, locks or fakes mentioned in the title'} />}
             {ad.soft_notes.map(n => <Check key={n} icon="info" tint={color.textMuted} text={SOFT_NOTES[n] ?? n.charAt(0).toUpperCase() + n.slice(1)} />)}
-            {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text="Listed as Brand New but priced like a used phone. Ask if it's really new." />}
+            {ad.condition === 'new' && <Check icon="info" tint={color.textMuted} text={`Listed as Brand New but priced like a used ${noun}. Ask if it's really new.`} />}
             {ad.brand === 'google' && <Check icon="alert-triangle" tint={color.warn} text="Imported Pixels are often carrier-locked. Ask the seller before you go." />}
           </Card>
 
@@ -179,7 +189,7 @@ export default function AdScreen() {
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
         {ad.status === 'removed'
-          ? <Txt style={[styles.small, { textAlign: 'center', paddingVertical: 8 }]}>This phone is no longer for sale on ikman.</Txt>
+          ? <Txt style={[styles.small, { textAlign: 'center', paddingVertical: 8 }]}>This {noun} is no longer for sale on ikman.</Txt>
           : <ContactBar id={ad.id} />}
       </View>
     </View>

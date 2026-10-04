@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CategorySwitch } from '../../components/CategorySwitch';
 import { FeedList } from '../../components/FeedList';
 import { FilterChips } from '../../components/FilterChips';
 import { IconButton, Segmented, Txt } from '../../components/ui';
@@ -40,8 +41,9 @@ export default function DealsScreen() {
             {lastCheck ? ` · updated ${ago(lastCheck)}` : ''}
           </Txt>
         </View>
-        <IconButton icon="search" label="Search phones" onPress={() => router.push('/search')} />
+        <IconButton icon="search" label="Search ads" onPress={() => router.push('/search')} />
       </View>
+      <CategorySwitch />
       <FilterChips />
       <Segmented label="Deal level" value={tier} onChange={setTier} accent={color.text} onAccent={color.bg}
         items={[{ key: 'all', label: 'All', sub: counts.all }, ...tiers.map(t => ({ key: t.name, label: t.name, sub: counts[t.name] }))]} />
@@ -59,7 +61,9 @@ export default function DealsScreen() {
     <FeedList feed="deals" filters={filters} tier={tier === 'all' ? null : tier} tierRank={rank} header={header}
       onRefresh={refreshHeader}
       emptyTitle="No deals match"
-      emptyBody={filters.district || filters.brands.length || filters.maxPrice != null ? 'Try another district, brand or price.' : 'New deals show up here as ikman ads come in.'} />
+      emptyBody={filters.district || filters.brands.length || filters.maxPrice != null ? 'Try another district, brand or price.'
+        : filters.category === 'gpu' ? 'Graphics card deals show up here once enough ads of a card are in to know its usual price.'
+        : 'New deals show up here as ikman ads come in.'} />
   );
 }
 
