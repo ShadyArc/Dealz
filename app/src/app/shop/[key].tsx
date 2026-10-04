@@ -200,7 +200,7 @@ function OfferRow({ offer: o, cheapest, primary, diff, admin, onChanged }: {
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Txt style={styles.offerPrice}>{rs(o.price_lkr)}</Txt>
-          {diff > 0 && <Txt style={styles.diff}>+{rs(diff)}</Txt>}
+          {diff > 0 && <Txt style={styles.diff}>{rs(diff)} more than cheapest</Txt>}
         </View>
       </View>
       <View style={styles.actions}>
