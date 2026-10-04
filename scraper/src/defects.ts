@@ -1,6 +1,8 @@
 // Rule-based defect / lock / replica / non-phone detection on title + description.
-// First pass only; an LLM pass on candidate deals is planned (M6) for messy
-// Sinhala/Singlish text.
+// First pass only; the AI check (llm.ts) reads the whole text later and replaces this verdict.
+// Faults and locks use the shared list in faults.ts, so both passes label them the same way.
+
+import { FAULTS, type FaultCode, LOCKS, type LockCode } from './faults.ts';
 
 export type Severity = 'minor' | 'major' | 'critical';
 export type FlagKind = 'defect' | 'locked' | 'replica' | 'not_phone' | 'soft';
@@ -11,6 +13,15 @@ interface Rule { kind: FlagKind; severity: Severity; reason: string; re: RegExp 
 
 const r = (kind: FlagKind, severity: Severity, reason: string, re: RegExp): Rule => ({ kind, severity, reason, re });
 
+const f = (code: FaultCode, re: RegExp): Rule => r('defect', FAULTS[code].severity, FAULTS[code].label, re);
+const l = (code: LockCode, re: RegExp): Rule => r('locked', LOCKS[code].severity, LOCKS[code].label, re);
+
+// A part of the phone (named before "not working" / "dead" / "issue"), so "Touch ID not working"
+// is a Touch ID fault and never "won't turn on".
+// "Selfie camera & sound/speaker are not working": other parts may sit between a part and the verb.
+const LIST = String.raw`(?:\s*(?:&|and|,|/|\+)\s*[a-z]+(?:\s[a-z]+)?)*\s*(?:is\s*|are\s*)?`;
+const BAD = String.raw`(?:not\s*working|doesn'?t\s*work|dead|issues?|problems?|faulty|fault|error|off|unavailable|disabled|missing|weak)`;
+
 // Order matters only for readability; all rules are evaluated.
 const RULES: Rule[] = [
   // Replica / fake
@@ -18,34 +29,39 @@ const RULES: Rule[] = [
   r('replica', 'critical', 'replica', /\bcopy\s*(phone|model|iphone)\b/i),
 
   // Locks / legal
-  r('locked', 'critical', 'iCloud / activation locked', /\b(i\s*cloud|icloud|activation)\s*(lock|locked|issue|problem|on)\b/i),
-  r('locked', 'critical', 'iCloud / activation locked', /\bid\s*lock(ed)?\b/i),
-  r('locked', 'critical', 'MDM locked', /\bmdm\b/i),
-  r('locked', 'critical', 'FRP / Google locked', /\b(frp|google\s*(account\s*)?lock(ed)?)\b/i),
-  r('locked', 'major', 'network locked', /\b(network|carrier|sim)\s*lock(ed)?\b/i),
-  r('locked', 'critical', 'blacklisted / IMEI issue', /\b(black\s*list(ed)?|imei\s*(issue|problem|block(ed)?|change(d)?)|bad\s*imei)\b/i),
+  l('bypassed', /\b(i\s*cloud\s*)?by\s*pass(ed)?\b|\bhello\s*screen\b/i),
+  l('icloud_locked', /\b(i\s*cloud|icloud|activation)\s*(lock|locked|issue|problem|on)\b|\bid\s*lock(ed)?\b/i),
+  l('mdm', /\bmdm\b/i),
+  l('google_frp', /\b(frp|google\s*(account\s*)?lock(ed)?)\b/i),
+  l('carrier_locked', /\b(network|carrier)\s*lock(ed)?\b/i),
+  l('blacklisted', /\b(black\s*list(ed)?|imei\s*(issue|problem|block(ed)?|change(d)?)|bad\s*imei)\b/i),
 
-  // Hard defects
-  r('defect', 'critical', 'dead / not working', /\b(dead\s*(phone|set|board)?|not\s*(working|turning\s*on|power(ing)?\s*on)|no\s*power|won'?t\s*turn\s*on)\b/i),
-  r('defect', 'critical', 'board issue', /\b(board|motherboard|ic)\s*(issue|problem|fault|dead|damage(d)?)\b/i),
-  r('defect', 'critical', 'for parts', /\b(for\s*parts|parts\s*only|spare\s*parts\s*only|for\s*spares)\b/i),
-  r('defect', 'critical', 'boot loop', /\b(boot\s*loop|hang\s*on\s*logo|stuck\s*on\s*logo)\b/i),
-  r('defect', 'major', 'water damage', /\bwater\s*(damage(d)?|issue)\b/i),
-  r('defect', 'major', 'screen damage', /\b(crack(ed)?|broken|shattered|damaged?)\s*(screen|display|glass|back|lcd|panel)\b/i),
-  r('defect', 'major', 'screen damage', /\b(screen|display|glass|lcd)\s*(crack(ed)?|broken|damage(d)?)\b/i),
-  r('defect', 'major', 'display issue', /\b(display|screen|lcd)\s*(issue|problem|line(s)?|fault|bleed|spot|dot)s?\b/i),
-  r('defect', 'major', 'display issue', /\b(dead\s*pixels?|green\s*line|pink\s*line|no\s*display|display\s*off|black\s*screen)\b/i),
-  r('defect', 'major', 'touch issue', /\b(touch\s*(issue|problem|not\s*working|fault)|ghost\s*touch)\b/i),
-  r('defect', 'major', 'Face ID / Touch ID issue', /\b(face\s*id|faceid|touch\s*id|finger\s*print)\s*(not\s*working|issue|problem|off|missing|unavailable|disabled)\b/i),
-  r('defect', 'major', 'no Face ID', /\bno\s*face\s*id\b/i),
-  r('defect', 'major', 'charging issue', /\b(not\s*charging|charging\s*(issue|problem|port\s*issue|fault))\b/i),
-  r('defect', 'major', 'network / SIM issue', /\b(no\s*(network|signal|service)|network\s*(issue|problem)|sim\s*(issue|problem|not\s*working))\b/i),
-  r('defect', 'major', 'camera issue', /\b(camera|lens)\s*(issue|problem|not\s*working|fault|crack(ed)?|broken)\b/i),
-  r('defect', 'major', 'speaker / mic issue', /\b(speaker|mic|microphone|ear\s*piece|earpiece|sound)\s*(issue|problem|not\s*working|fault)\b/i),
-  r('defect', 'major', 'repair needed', /\b(needs?\s*(repair|fix)|repair\s*(needed|required)|to\s*be\s*repaired)\b/i),
-  r('defect', 'minor', 'battery issue', /\b(battery\s*(issue|problem|weak|service|drain(ing)?)|weak\s*battery|service\s*battery|battery\s*health\s*(low|bad))\b/i),
-  r('defect', 'minor', 'button issue', /\b(power|volume|home)\s*button\s*(issue|problem|not\s*working)\b/i),
-  r('defect', 'major', 'has issues (unspecified)', /\b(small|minor|little|slight|some)\s+(issue|problem|fault)s?\b|\bhas\s+(an?\s+)?(issue|problem|fault)s?\b/i),
+  // The phone itself
+  f('wont_power_on', /\b(dead\s*(phone|set|mobile)|(phone|set|device|mobile)\s*(is\s*)?(dead|not\s*working)|not\s*(turning|switching|powering)\s*on|(won'?t|doesn'?t|does\s*not|can'?t)\s*(turn|switch|power)\s*on|no\s*power)\b/i),
+  f('board_fault', /\b(board|motherboard|ic)\s*(issue|problem|fault|dead|damage(d)?)\b/i),
+  f('for_parts', /\b(for\s*parts|parts\s*only|spare\s*parts\s*only|for\s*spares)\b/i),
+  f('boot_loop', /\b(boot\s*loop|restart(ing)?\s*loop|hang\s*on\s*logo|stuck\s*on\s*(the\s*)?(apple\s*)?logo)\b/i),
+  f('water_damage', /\bwater\s*(damage(d)?|issue)\b/i),
+
+  // Glass and display
+  f('back_glass_cracked', /\b(back|rear)\s*(glass|panel|side|cover)?\s*(is\s*)?(crack(ed)?|broken|shattered|damaged?)\b|\b(crack(ed)?|broken|shattered|damaged?)\s*(back|rear)\s*(glass|panel|side)?\b/i),
+  f('screen_cracked', /\b(screen|display|lcd|front\s*glass)\s*(is\s*)?(crack(ed)?|broken|shattered|damage(d)?)\b|\b(crack(ed)?|broken|shattered|damaged?)\s*(screen|display|lcd|front\s*glass)\b/i),
+  f('display_fault', /\b(display|screen|lcd)\s*(issue|problem|line(s)?|fault|bleed|spot|dot|patch|shadow|burn)s?\b|\b(dead\s*pixels?|(green|pink|white|black)\s*line|no\s*display|display\s*off|black\s*screen|colou?r\s*patch|screen\s*burn)\b/i),
+  f('touch_fault', /\b(touch\s*(issue|problem|not\s*working|fault)|ghost\s*touch)\b/i),
+
+  // Parts
+  f('face_id', new RegExp(String.raw`\b(face\s*id|faceid)\s*${LIST}${BAD}|\bno\s*face\s*id\b`, 'i')),
+  f('touch_id', new RegExp(String.raw`\b(touch\s*id|finger\s*print|fingerprint)\s*(sensor\s*)?${LIST}${BAD}|\bno\s*(touch\s*id|finger\s*print)\b`, 'i')),
+  f('front_camera', new RegExp(String.raw`\b(front|selfie|selfy)\s*(camera|cam)\s*${LIST}(${BAD}|crack(ed)?|broken|shak(e|ing))`, 'i')),
+  f('rear_camera', new RegExp(String.raw`(?<!(front|selfie|selfy)\s*)\b((back|rear|main)\s*)?(camera|cam|lens)\s*${LIST}(${BAD}|crack(ed)?|broken|shak(e|ing)|blur(ry)?)`, 'i')),
+  f('speaker_mic', new RegExp(String.raw`\b(speaker|mic|microphone|ear\s*piece|earpiece|sound|audio)\s*${LIST}${BAD}`, 'i')),
+  f('sim_network', new RegExp(String.raw`\b(no\s*(network|signal|service|sim)|(network|signal|sim(\s*card)?(\s*slot)?)\s*(is\s*)?${BAD}|wi-?fi\s*only|only\s*wi-?fi|use\s*(with|through|on|via)\s*wi-?fi)\b`, 'i')),
+  f('wifi_bluetooth', new RegExp(String.raw`\b(wi-?fi|bluetooth)\s*${LIST}${BAD}`, 'i')),
+  f('charging', /\b(not\s*charging|charging\s*(port\s*)?(issue|problem|fault|not\s*working))\b/i),
+  f('battery_weak', /\b(battery\s*(issue|problem|weak|service|drain(ing)?)|weak\s*battery|service\s*battery|battery\s*health\s*(low|bad))\b/i),
+  f('buttons', new RegExp(String.raw`\b(power|volume|home|side)\s*button\s*${LIST}${BAD}`, 'i')),
+  f('touch_fault', /\b(touch\s*screen|touchscreen)\s*(issue|problem|not\s*working|fault)\b/i),
+  r('defect', 'major', 'Has an unspecified issue', /\b(small|minor|little|slight|some)\s+(issue|problem|fault)s?\b|\bhas\s+(an?\s+)?(issue|problem|fault)s?\b|\b(needs?\s*(repair|fix)|repair\s*(needed|required)|to\s*be\s*repaired)\b/i),
 
   // Not a phone for sale (title-only: shop blurbs say "Looking for the best deals?")
   r('not_phone', 'critical', 'wanted / looking for', /\b(wanted|looking\s*for|want\s*to\s*buy)\b/i),
@@ -74,8 +90,8 @@ export function detectFlags(title: string, description = ''): Flag[] {
     flags.push({ kind: rule.kind, severity: rule.severity, reason: rule.reason, match: m[0].trim() });
   }
   // A generic "issue" match adds nothing if a specific defect was already found.
-  const specific = flags.some(f => f.kind === 'defect' && f.reason !== 'has issues (unspecified)');
-  return specific ? flags.filter(f => f.reason !== 'has issues (unspecified)') : flags;
+  const specific = flags.some(f => f.kind === 'defect' && f.reason !== 'Has an unspecified issue');
+  return specific ? flags.filter(f => f.reason !== 'Has an unspecified issue') : flags;
 }
 
 export interface Classification {
