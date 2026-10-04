@@ -61,3 +61,26 @@ test('feeds: WooCommerce skips variable parents, Shopify gives one item per vari
   assert.equal(shop[1].inStock, false);
   assert.equal(shop[0].url, 'https://shop/products/buds-3?variant=7');
 });
+
+test('iPads: generation, year or chip all give the same model; generations and sizes stay apart', () => {
+  const air13 = key('Apple iPad Air 7 2025 11″ M3 WiFi 128GB');
+  assert.equal(air13, 'tablet:apple/ipad-air-11-m3-wifi/128');
+  assert.equal(key('Apple iPad Air 11 inch M3 Chip 128GB WiFi Only (2025)'), air13);
+  assert.notEqual(key('Apple iPad Air 2026 11″ M4 WiFi 128GB'), air13);
+  assert.equal(key('iPad Air 11″ Wifi (M4)', 'Color: Space Grey, Capacity: 128GB'), 'tablet:apple/ipad-air-11-m4-wifi/128');
+  assert.equal(key('Apple iPad Air 7 2025 11″ M3 WiFi 128GB + Cellular'), 'tablet:apple/ipad-air-11-m3-cellular/128');
+  assert.equal(key('Apple iPad (2025) 11th Gen 128GB WiFi'), 'tablet:apple/ipad-a16-wifi/128');
+  assert.equal(key('Apple iPad 2025 11th Gen (128GB WiFi) Price in Sri Lanka'), 'tablet:apple/ipad-a16-wifi/128');
+  assert.equal(key('iPad mini 7 - 256GB WiFI Blue'), 'tablet:apple/ipad-mini-a17-pro-wifi/256');
+  assert.equal(key('Apple iPad Pro M5 13 inch 512GB WiFi + Cellular (2025)'), key('iPad Pro 13 inch M5 Chip (2025) - 512GB WIFI+Cellular Silver'));
+  assert.notEqual(key('Apple iPad Pro M5 11 inch 256GB WiFi'), key('Apple iPad Pro M5 13 inch 256GB WiFi'));
+  assert.equal(shopRow(item('Apple iPad Air 2026 11″ M4 WiFi 128GB'), tax).title, 'Apple iPad Air 11″ M4 WiFi 128GB');
+  assert.equal(key('MacBook Air 15 inch M4 16GB 512GB'), 'laptop:apple/macbook-air-15-m4/512/16r');
+});
+
+test('series-only ikman models take the model from the shop name', () => {
+  const air = key('ZTE nubia Air 5G 8GB RAM 256GB');
+  assert.notEqual(air, key('ZTE Nubia Air Pro 5G (8GB/256GB)'));
+  assert.equal(key('ZTE Nubia Air Pro 5G (8GB/256GB)'), key('ZTE Nubia Air Pro 5G 8GB RAM 256GB'));
+  assert.equal(key('Apple iPhone Air 256GB Sky Blue'), key('Apple iPhone Air 256GB'));
+});

@@ -5,7 +5,7 @@
 // "Apple iPhone 16 128GB" and an ikman "Apple iPhone 16 128GB (Used)" share brand/model/storage.
 // Other products match on brand + model words. Anything unclear is left unmatched (no key).
 
-import type { Taxonomy } from './identify.ts';
+import { type Taxonomy, titleModelLabel } from './identify.ts';
 import { parseMemory } from './normalize.ts';
 
 export type ShopCategory = 'phone' | 'tablet' | 'watch' | 'audio' | 'camera' | 'laptop' | 'gaming';
@@ -119,6 +119,8 @@ const IMPLIED: [RegExp, string][] = [
 /** Words that don't identify a product: colours, network, sales talk, warranty, region. */
 const NOISE = /\b(brand ?new|new|official|genuine|original|authentic|with|warranty|years?|yrs?|months?|apple ?care|company|agent|local|e-?sim|dual[- ]sim|single[- ]sim|physical[- ]sim|nano[- ]sim|5g|4g|lte|wi-?fi|cellular|gps|international|global|version|price|in|sri ?lanka|smartphone|mobile|phone|unlocked|chinese|japan|usa|us|uk|ksa|uae|hk|india|edition|model|colou?rs?|black|white|blue|green|red|pink|purple|yellow|gold|silver|gr[ae]y|titanium|natural|desert|midnight|starlight|graphite|mint|lavender|cream|violet|orange|teal|ultramarine|cosmic|sage|mist|sky|deep|jet|rose|light|dark|glacier|burgundy|and|the|for|by|pvt|ltd|wireless|bluetooth|true|tws|smart ?watch|smartwatch|earbuds|headphones?|over[- ]ear|in[- ]ear|on[- ]ear|noise|cancell?ing|anc|the|of|ram|earphones?|free|gift|delivery)\b/gi;
 
+const isNoise = (w: string) => new RegExp(`^(?:${NOISE.source.slice(3, -3)})$`, 'i').test(w);
+
 /** Sub-brands sold under a parent brand; the sub-brand word stays in the model words. */
 const PARENT: Record<string, string> = { redmi: 'xiaomi', poco: 'xiaomi', soundcore: 'anker', cmf: 'nothing' };
 
@@ -195,6 +197,19 @@ export function shopRow(item: RawShopItem, tax: Taxonomy): ShopRow {
   if (cat === 'phone') {
     const id = tax.identifyTitle(phoneName(item.name));
     if (!id.brand || !id.model || !storage || !id.modelSource) return { ...base, brand: id.brand };
+    // ikman lists some lines only as a series ("nubia"); the shop name says which model ("nubia Air Pro")
+    if (id.modelSource === 'taxonomy' && id.modelLabel && id.brandLabel && !/\d/.test(id.modelLabel)) {
+      const full = titleModelLabel(phoneName(item.name), id.brandLabel, id.modelLabel.split(/\s+/).length + 2)
+        ?.split(' ').reduce((acc: { words: string[]; stop: boolean }, w) => {
+          // label words, then extra words up to the first colour / noise word ("iPhone Air Sky Blue")
+          const stop = acc.stop || (acc.words.length >= id.modelLabel!.split(/\s+/).length && isNoise(w));
+          return { words: stop ? acc.words : [...acc.words, w], stop };
+        }, { words: [], stop: false }).words.join(' ');
+      if (full && full.toLowerCase().startsWith(id.modelLabel.toLowerCase() + ' ')) {
+        id.modelLabel = full;
+        id.model = full.toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      }
+    }
     // same model + storage with different RAM are different products (and prices)
     const ram = ramOf(item.name, item.attrs);
     return {
@@ -205,6 +220,10 @@ export function shopRow(item: RawShopItem, tax: Taxonomy): ShopRow {
   }
 
   const brand = brandOf(item.name);
+  if (brand === 'apple' && (cat === 'tablet' || cat === 'laptop')) {
+    const apple = appleKey(item.name, item.attrs, storage);
+    if (apple) return { ...base, brand, storage_gb: apple.storage, title: apple.title, key: apple.key };
+  }
   const words = modelWords(item.name, brand, cat);
   if (!brand || !words.length) return { ...base, brand };
   const needsStorage = cat === 'tablet' || cat === 'laptop';
@@ -238,4 +257,67 @@ export function cleanTitle(name: string): string {
     .replace(/\s+[-–|]\s+.*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// ---- Apple tablets and laptops -------------------------------------------------------------
+// Shops name the same iPad many ways ("iPad Air 7", "iPad Air M3", "iPad Air 2025 11″"), and
+// generations differ in price, so the key is built from what identifies the model: line, screen
+// size, chip (from the name, or from the generation / year), WiFi or Cellular, storage.
+
+const IPAD_GEN: Record<string, Record<string, string>> = {
+  ipad: { '9': 'a13', '10': 'a14', '11': 'a16' },
+  'ipad-mini': { '6': 'a15', '7': 'a17-pro' },
+  'ipad-air': { '4': 'a14', '5': 'm1', '6': 'm2', '7': 'm3', '8': 'm4' },
+};
+const IPAD_YEAR: Record<string, Record<string, string>> = {
+  ipad: { '2021': 'a13', '2022': 'a14', '2025': 'a16' },
+  'ipad-mini': { '2021': 'a15', '2024': 'a17-pro' },
+  'ipad-air': { '2022': 'm1', '2024': 'm2', '2025': 'm3', '2026': 'm4' },
+  'ipad-pro': { '2021': 'm1', '2022': 'm2', '2024': 'm4', '2025': 'm5' },
+};
+
+export interface AppleIdentity { key: string; title: string; storage: number }
+
+export function appleKey(name: string, attrs: string, storage: number | null): AppleIdentity | null {
+  const t = `${name} ${attrs}`.toLowerCase().replace(/[″”"]|-?inch(es)?\b/g, ' in ').replace(/\s+/g, ' ');
+  const line = /\bipad\s*pro\b/.test(t) ? 'ipad-pro' : /\bipad\s*air\b/.test(t) ? 'ipad-air' : /\bipad\s*mini\b/.test(t) ? 'ipad-mini'
+    : /\bipad\b/.test(t) ? 'ipad' : /\bmacbook\s*air\b/.test(t) ? 'macbook-air' : /\bmacbook\s*pro\b/.test(t) ? 'macbook-pro' : null;
+  if (!line) return null;
+  const tablet = line.startsWith('ipad');
+  // MacBook names list RAM and storage side by side ("16GB 512GB"): storage is the big one
+  if (!storage && !tablet) {
+    const caps = [...t.matchAll(/\b(\d{1,4})\s*(gb|tb)\b/g)].map(m => Number(m[1]) * (m[2] === 'tb' ? 1024 : 1)).filter(n => n >= 128);
+    storage = caps.length ? Math.max(...caps) : null;
+  }
+  if (!storage) return null;
+
+  const m = t.match(/\b(m[1-5])(?:\s*(pro|max))?\b/);
+  let chip = m ? (m[2] ? `${m[1]}-${m[2]}` : m[1]) : null;
+  if (!chip && line === 'ipad-mini' && /\ba17\s*pro\b/.test(t)) chip = 'a17-pro';
+  if (!chip) chip = t.match(/\b(a1[3-8])\b(?!\s*pro)/)?.[1] ?? null;
+  if (!chip && tablet) {
+    const gen = t.match(new RegExp(`\\b${line.replace('-', '\\s*')}\\s*(\\d{1,2})(?:th|st|nd|rd)?\\b(?!\\s*in)`))?.[1]
+      ?? t.match(/\b(\d{1,2})(?:th|st|nd|rd)\s*gen/)?.[1];
+    chip = (gen && IPAD_GEN[line]?.[gen]) ?? IPAD_YEAR[line]?.[t.match(/\b(202[0-9])\b/)?.[1] ?? ''] ?? null;
+  }
+  if (!chip) return null;
+
+  // screen size, where the line comes in more than one
+  let size = t.match(/\b(1[0-6](?:\.\d)?)\s*in\b/)?.[1] ?? t.match(/\b(?:ipad\s*(?:air|pro)|macbook\s*(?:air|pro))\s*(1[1-6])\b(?!\s*(?:th|gen))/)?.[1] ?? null;
+  if (size === '10.9') size = '11';
+  if (size === '12.9') size = '13';
+  if (line === 'ipad-air' && !size && /^(a14|m1)$/.test(chip)) size = '11';
+  if ((line === 'ipad-air' || line === 'ipad-pro' || line.startsWith('macbook')) && !size) return null;
+  if (line === 'ipad' || line === 'ipad-mini') size = null;
+
+  const cellular = tablet && /\b(cellular|5g|4g|lte)\b/.test(t);
+  const ram = line.startsWith('macbook') ? ramOf(name, attrs) ?? Number(t.match(/\b(8|16|18|24|32|36|48|64)\s*gb\b(?=[^,]*\b\d{3,4}\s*(gb|tb)\b)/)?.[1] ?? 0) : 0;
+  const words = { 'ipad-pro': 'iPad Pro', 'ipad-air': 'iPad Air', 'ipad-mini': 'iPad mini', ipad: 'iPad', 'macbook-air': 'MacBook Air', 'macbook-pro': 'MacBook Pro' }[line];
+  const chipLabel = chip.toUpperCase().replace(/-PRO$/, ' Pro').replace(/-MAX$/, ' Max').replace(/-/g, ' ');
+  const cap = storage >= 1024 ? `${storage / 1024}TB` : `${storage}GB`;
+  return {
+    key: `${tablet ? 'tablet' : 'laptop'}:apple/${line}${size ? `-${size}` : ''}-${chip}${tablet ? (cellular ? '-cellular' : '-wifi') : ''}/${storage}${ram ? `/${ram}r` : ''}`,
+    title: `Apple ${words}${size ? ` ${size}″` : ''} ${chipLabel}${tablet ? (cellular ? ' Cellular' : ' WiFi') : ''} ${ram ? `${ram}/` : ''}${cap}`,
+    storage,
+  };
 }
