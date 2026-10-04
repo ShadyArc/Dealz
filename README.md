@@ -1,44 +1,152 @@
-# Dealz: ikman phone deals
+# Dealz
 
-A personal Android app that shows ikman.lk phone listings priced **below the market median** for the same phone, and sends a push notification when a new deal appears. The full spec is in [`docs/plan.md`](docs/plan.md).
+An Android app for Sri Lanka that finds **used phones and graphics cards on ikman.lk priced below what the same item usually sells for**, flags damaged, locked and fake ones, and compares **brand-new prices across 22 shop websites**. New deals arrive as push notifications.
+
+The app is built with Expo (React Native) and runs on Supabase (Postgres, pg_cron, Edge Functions). Releases go out through ArkStore and over-the-air updates. The original spec is in [`docs/plan.md`](docs/plan.md).
+
+## Features
+
+### Deals (main tab)
+- Every phone ad on ikman (about 55,000 active), plus ikman's **VGA Cards** section (about 700 graphics cards), read politely around the clock.
+- A **Phones | Graphics cards** switch at the top of Deals and Damaged.
+- Each ad is matched to a product:
+  - phones: brand, model and storage, e.g. *iPhone 13 Pro 256 GB*;
+  - graphics cards: chip and memory, e.g. *RTX 3060 12 GB*. The board maker (ASUS, MSI, Zotac…) doesn't split the price.
+- Each ad is compared with that product's **market price** from private sellers:
+  - the market price is the lowest working price by default, or the typical (median) price;
+  - each shop counts once;
+  - shop prices are scaled down by the measured shop markup.
+- **Levels:** Deal, Great and AAA, each needing a % cut **and** a minimum rupee saving.
+  - Phones and graphics cards have separate levels, because cards are cheaper.
+  - Ads that are too cheap to be true go to **Suspicious**.
+- Deal cards show the % and rupee gap, tags like "Screen replaced", and one card per shop + phone + price, so a shop that reposts doesn't fill the list.
+- **Filters:** district or town, brand (phones), and price range. Sort by newest, biggest gap or price.
+- **Search** finds any ad by title and shows its price against the market.
+
+### Damaged
+- Faulty, locked or for-parts ads, ranked by how far below the working price they are.
+- Faults use **one fixed list** with set severities, so the same problem always reads the same way:
+  - **phones:** screen cracked vs back glass cracked, display fault, Face ID, Touch ID, cameras, SIM/network, charging, weak battery, won't turn on, board fault, water damage…;
+  - **locks:** iCloud locked, iCloud bypassed (WiFi only), MDM, Google/FRP, carrier locked, blacklisted IMEI;
+  - **graphics cards:** dead/no output, artifacts, crashes, overheating, power issue, VRAM fault, fan fault, physical damage.
+- "Won't turn on" is only for a phone that is itself dead. A part that doesn't work is named as that part.
+- Replaced parts ("display replaced") are notes, not faults.
+- **Two checks:**
+  1. Keyword rules read the title and description first.
+  2. Then an **AI check** (Google Gemini) reads the full description, including Sinhala and Singlish. Its verdict replaces the keyword one. Ads in the feeds are checked first.
+- A setting chooses which severity sends an ad to Damaged; milder faults stay in Deals, tagged.
+
+### Ad page
+- Photos, the full description, faults and notes, specs, and posting date.
+- For graphics cards: chip, memory and card maker.
+- **Market price:**
+  - the typical range and how many sellers it's based on;
+  - phones also show what shops usually ask.
+- **Contact the seller** from the bottom bar. The seller's number is fetched live from ikman and **never stored**.
+
+### Shops
+- Brand-new prices from **22 shop websites**: Apple Mall, BuyZone, Celltronics, Dialcom, Doctor Mobile, Francium, Future World, Gadget City, GenArc, Genius Mobile, iDealz, iPlanet, iSpot, iStore, Luxury X, MyMemory, Nastars, SimplyTek, TechSparrow, Toyo.lk, Wish.lk and X-Mobile.
+- Categories: phones, tablets, laptops, watches, audio, cameras and gaming.
+- The same product across shops is compared cheapest first, with "Rs X more than cheapest" under each other offer.
+  - Storage and RAM variants are compared separately.
+  - Typo and deposit prices are ignored.
+- How shop sites are read:
+  - shop feeds (WooCommerce, Shopify) where available;
+  - otherwise product pages (schema.org data);
+  - always following each site's robots.txt.
+- Product names are matched by rules plus **AI matching** (each name is asked once). Admins can split or merge products.
+- For phones, the used price on ikman is shown next to the shop prices.
+- **Watch a product** to get an alert when it gets cheaper.
+
+### Alerts
+- Push notifications for new deals and price drops, sent after the ad page and AI check are done.
+- Your own settings:
+  - lowest level;
+  - districts;
+  - price limit;
+  - price drops on or off;
+  - include Suspicious or Damaged;
+  - **graphics card deals too** (off by default).
+- **Timing:** instantly, bundled every 15 min or hourly, or a daily 7 PM roundup. More than 3 at once arrive as one summary.
+
+### Accounts and settings
+- **Google sign-in.** Deal levels, alerts and feed defaults follow your account.
+- **Settings** are split and marked:
+  - **Phones and graphics cards:** compare basis, Suspicious cutoff, Damaged levels.
+  - **Phones:** deal levels, show locked phones.
+  - **Graphics cards:** deal levels.
+- **Admin-only:** scan interval, pause scanning, minimum sellers for a market price, shop status and "Check shop matches".
+- "Check for updates" in Settings, plus a default district.
+
+## How it runs
+
+| Part | What it does |
+|---|---|
+| `crawl` Edge Function + pg_cron | **Backfill:** every phone ad, sliced brand → condition → district → town to get past ikman's 400-page cap. Re-runs weekly. |
+| | **Poll:** every 5 min, the newest pages plus the newest graphics card page, then ad pages for new ads. |
+| | **Graphics card sweep:** all VGA Cards pages once a day. |
+| | **Details:** descriptions and storage for ads in the feeds. |
+| | One request at a time, a 2.5–4 s gap, robots.txt-allowed URLs only, and a 1 h pause after any 403 or 429. |
+| Postgres functions | Ingest, product matching, market prices (`refresh_pricing`, at most every 5 min), scoring into feeds, the `my_feed` view (per-account levels), and `notify_deals` (alerts via Expo push). |
+| `llm-check` Edge Function | The AI fault check: up to 10 ads per Gemini call, one call per kind (phones and graphics cards), with a daily cap. Log: `llm_calls`. |
+| `shop-prices` Edge Function | Reads shop websites on a schedule, each shop once a day. |
+| `relay/` (Deno Deploy) | Reads the 3 Shopify shops that block Supabase's servers, then sends the raw items to `shop-relay`. It holds only `RELAY_SECRET`, never a database key. |
+| `shop-match` Edge Function | AI matching of shop product names to products. |
+| `seller-contact` Edge Function | Fetches a seller's number live for the ad page, without storing it. |
+| `site/` | Home page, privacy policy and terms (for Google sign-in and ArkStore). |
+
+**Privacy:** seller names and phone numbers are never stored. The Supabase service key never goes in the app or the repo. Secrets live only in the Supabase, Deno Deploy and EAS dashboards.
+
+## Repo layout
 
 | Path | What |
 |---|---|
-| `scraper/` | TypeScript (Node 22 / Deno, no dependencies): ikman page parsing, product identification, defect/replica rules, pricing tiers, polite crawler, CLI |
-| `supabase/migrations/` | Postgres schema, ingest functions and pg_cron jobs (applied to project `erhrfqcbgjjepxiuupdj`) |
-| `supabase/functions/crawl/` | Edge Function: one cron tick of backfill or ad-page crawling (imports `scraper/src`) |
-| `app/` | Expo (React Native) app, built in the cloud with EAS |
-| `.github/workflows/` | Manual-only (Actions unavailable on this account): CI tests, ikman probe, EAS build |
-| `docs/m0-spike-findings.md` | What the M0 spike found about ikman |
-| `docs/m2-pricing.md` | Pricing rules and first results |
-| `docs/OWNER-SETUP.md` | Account steps only the owner can do |
+| `scraper/` | TypeScript shared by Node and Deno, with no dependencies. Covers ikman parsing, product identification (`identify.ts`, `gpu.ts`), the fault lists (`faults.ts`), keyword rules (`defects.ts`), AI request and parse (`llm.ts`), shop readers (`shops.ts`, `shoppages.ts`, `robots.ts`), the polite fetcher, the CLI and the tests. |
+| `supabase/migrations/` | Schema, ingest, pricing, feeds, alerts and cron jobs (project `erhrfqcbgjjepxiuupdj`). |
+| `supabase/functions/` | Edge Functions: `crawl`, `llm-check`, `shop-prices`, `shop-relay`, `shop-match`, `seller-contact`. |
+| `relay/` | Deno Deploy relay for shops that block Supabase ([setup](relay/README.md)). |
+| `app/` | The Expo app (Expo Router). Built with EAS; OTA updates on the `preview` channel. |
+| `site/` | Public website pages. |
+| `tools/shop-coverage/` | Scripts used to check which shop sites can be read ([results](docs/shop-coverage.md)). |
+| `fastlane/`, `release-notes/` | Store metadata and release notes (ArkStore). |
+| `.github/workflows/` | Manual-only (Actions is off on this account): CI, ikman probe, EAS build, release. |
+| `docs/` | [Plan](docs/plan.md), [M0 findings](docs/m0-spike-findings.md), [pricing](docs/m2-pricing.md), [shop coverage](docs/shop-coverage.md), [owner setup](docs/OWNER-SETUP.md). |
 
-## Scraper quick start
+## Development
+
 ```bash
-cd scraper
-npm test                                   # parser/identification/defects/pricing tests
+cd scraper && npm test                     # parser, identification, faults, GPUs, AI parsing, shops
 node src/cli.ts poll --pages 1             # newest ads with their product keys
-node src/cli.ts spike --list-pages 5 --ad-pages 10 --out ../data/spike
-node src/cli.ts taxonomy                   # refresh brand -> model list (taxonomy.json)
-node src/cli.ts backfill --out ../data/backfill.jsonl
+node src/cli.ts taxonomy                   # refresh the brand -> model list
+
+cd app && npx tsc --noEmit && npx expo lint
+npx eas-cli update --channel preview --environment preview --platform android --message "…"   # OTA update
 ```
 
-## Backfill: how to check on it (SQL editor)
+Edge Functions are deployed with their `scraper/src` imports at the same relative paths. `crawl` and `llm-check` have JWT verification off and check the `x-crawl-secret` header against the Vault secret `crawl_cron_secret`.
+
+## Checking on it (SQL editor)
+
 ```sql
-select id, kind, status, pages, ads_seen, ads_new, errors, note from scrape_runs order by id desc limit 5;
-select status, count(*), sum(total) from backfill_slices group by status;  -- queue of the running backfill
-select * from crawl_lock;                                                  -- paused_until is set after a 403/429
-select public.backfill_start();                                            -- start a backfill now
-select * from scraper_health;                                              -- polls, new ads, backlog, pause, DB size
+select * from scraper_health;                                                       -- polls, new ads, backlog, pause, DB size
+select id, kind, started_at, errors, note from scrape_runs order by id desc limit 10;
+select * from crawl_lock;                                                           -- paused_until is set after a 403/429
+select at, ads, checked, status, error from llm_calls order by id desc limit 10;    -- AI check
+select feed, category_id, count(*) from listings where status = 'active' group by 1, 2;
+select name, via, last_read_at, item_count, last_error from shops order by name;    -- shop readers
 ```
-The Edge Function is deployed from `supabase/functions/crawl/index.ts` plus `scraper/src/*.ts` (same relative paths), with JWT verification off: it checks the `x-crawl-secret` header against the Vault secret `crawl_cron_secret`.
 
-## Status
-- [x] **M0** spike: done (see findings)
-- [x] **M1** backfill runs on Supabase: pg_cron ticks every minute, the `crawl` Edge Function crawls ~45 s per tick (brand → condition → district → city slices), writing listings, products, taxonomy and price history. After the backfill, ad pages are fetched every 2nd minute (~8k/day) for descriptions, storage and defect checks. Weekly re-backfill on Monday 03:07 (Sri Lanka); ads it misses get re-checked and marked removed if gone.
-- [x] **M2** pricing engine live in Postgres, refreshed every 10 min: used-phone market prices (one sample per shop), deal / suspicious / damaged tiers from `app_settings`, `deal_review` view for sanity checks. See [`docs/m2-pricing.md`](docs/m2-pricing.md).
-- [x] Location filter backend: every ad has its district (town once its ad page is read); `location_options` view feeds the picker; default filter in `app_settings.feed_defaults.districts/towns`, alert filter in `notification_prefs.districts`.
-- [x] **M3** fresh poll every `poll_interval_minutes` (default 5): newest 1–3 pages until nothing is new, ad pages of the new ads in the same run, then reprice. Expired ads → removed; ads in a feed re-checked daily (sold → removed); removed ads slimmed after 30 days. Health: `select * from scraper_health;`. Deleting old rows needs `supabase/manual/purge_old_data.sql` pasted once (see OWNER-SETUP).
-- [x] **M4** app (Expo SDK 57): Deals / Damaged / Alerts / Settings tabs, search, ad detail, filters. OTA updates on the `preview` channel.
-- [x] **M5** push alerts, server side: `notify-deals` cron (odd minutes) re-scores, then `notify_deals()` sends new deals (after the ad page is read, posted in the last 2 days) and price drops to every registered phone through Expo's push service (pg_net), using `notification_prefs` (level, districts, max price, price drops, suspicious/damaged). One alert per shop + phone + price per week; more than 3 at once → one summary. Expo's replies mark uninstalled phones. App 1.2.0 registers the phone and opens the ad on tap; it needs Firebase (OWNER-SETUP §4) before the build.
-- [x] **M6** AI description check (Gemini free tier, Edge Function `llm-check`, cron each minute while `llm_enabled`): ads in a feed or 5%+ under market, 10 per request, newest first; the verdict (faults + severity, locked, replica, not a phone, notes) replaces the keyword one for that exact title + description and is kept on re-reads. Alerts wait up to 15 min for it. Log: `select * from llm_calls order by id desc;`. Needs `GEMINI_API_KEY` (OWNER-SETUP §5).
+## Milestones
+
+- [x] **M0** spike: ikman reachable, page data mapped.
+- [x] **M1** backfill on Supabase.
+- [x] **M2** pricing engine.
+- [x] **M3** 5-minute poll, sold and removed tracking, cleanup.
+- [x] **M4** app: Deals, Damaged, Alerts, Settings, search, ad page.
+- [x] **M5** push alerts.
+- [x] **M6** AI description check.
+- [x] Accounts and Google sign-in; per-account levels; ArkStore releases (v1.3.0).
+- [x] Shops tab: 22 shops, AI matching, watch for price drops, Deno Deploy relay.
+- [x] Fault check v2: fixed fault list, bypassed phones, back glass vs screen.
+- [x] Graphics cards: ikman VGA Cards, chip + memory pricing, GPU faults, their own deal levels.
+- [ ] Graphics card prices from shops in the Shops tab.
