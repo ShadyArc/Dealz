@@ -4,7 +4,8 @@
 import { supabase } from './supabase';
 
 export type Feed = 'deals' | 'suspicious' | 'damaged';
-/** my_feed also returns ads that are in no feed (priced normally, or no market yet) */
+/** my_feed also returns ads that are in no feed (priced normally, or no market yet); my_deals is the
+ *  same for ads already below market only, much faster: the Deals / Damaged / Suspicious tabs use it. */
 export type AnyFeed = Feed | 'none';
 export type Sort = 'best' | 'newest' | 'price';
 
@@ -69,7 +70,7 @@ function applyFilters(q: any, f: FeedFilters) {
 }
 
 export async function fetchFeed(feed: Feed, f: FeedFilters, opts: { tier?: string | null; showLocked?: boolean; offset: number }) {
-  let q: any = supabase.from('my_feed').select(FEED_COLS).eq('feed', feed);
+  let q: any = supabase.from('my_deals').select(FEED_COLS).eq('feed', feed);
   if (opts.tier) q = q.eq('tier', opts.tier);
   if (feed === 'damaged' && !opts.showLocked) q = q.eq('is_locked', false);
   q = applyFilters(q, f);
@@ -84,7 +85,7 @@ export async function fetchFeed(feed: Feed, f: FeedFilters, opts: { tier?: strin
 /** Ad counts per tier (null key = all) for the segmented control. */
 export async function fetchTierCounts(feed: Feed, f: FeedFilters, tiers: string[], showLocked = true) {
   const one = async (tier: string | null) => {
-    let q: any = supabase.from('my_feed').select('id', { count: 'exact', head: true }).eq('feed', feed);
+    let q: any = supabase.from('my_deals').select('id', { count: 'exact', head: true }).eq('feed', feed);
     if (tier) q = q.eq('tier', tier);
     if (feed === 'damaged' && !showLocked) q = q.eq('is_locked', false);
     const { count, error } = await applyFilters(q, f);
@@ -129,7 +130,7 @@ export function wordPattern(w: string): string {
 export async function searchAds(q: string, opts: { dealsOnly: boolean; sort: Sort; offset: number }) {
   const words = searchWords(q);
   if (!words.length) return [];
-  let r: any = supabase.from('my_feed').select(FEED_COLS);
+  let r: any = supabase.from(opts.dealsOnly ? 'my_deals' : 'my_feed').select(FEED_COLS);
   for (const w of words) r = r.filter('title', 'imatch', wordPattern(w));
   if (opts.dealsOnly) r = r.eq('feed', 'deals');
   if (opts.sort === 'newest') r = r.order('first_seen_at', { ascending: false });
@@ -232,7 +233,7 @@ export interface NotificationPrefs {
 /** Deals in the last 24 h that these alert settings would have sent (new ads only, like the server). */
 export async function fetchAlertVolume(tiers: string[], districts: string[], maxPrice: number | null) {
   const since = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  let q: any = supabase.from('my_feed').select('id', { count: 'exact', head: true })
+  let q: any = supabase.from('my_deals').select('id', { count: 'exact', head: true })
     .eq('feed', 'deals').in('tier', tiers).gt('first_seen_at', since(24)).gt('posted_at', since(48));
   if (districts.length) q = q.in('location_district', districts);
   if (maxPrice != null) q = q.lte('price_lkr', maxPrice);
