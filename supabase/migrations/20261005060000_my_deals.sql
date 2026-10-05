@@ -5,10 +5,11 @@
 -- price, so an ad below an account's comparison price is always below the typical price too.
 -- Search and the ad page keep using my_feed (they need ads at any price).
 
--- The index was built separately with CREATE INDEX CONCURRENTLY (through a one-off pg_cron job, as
--- the throttled database took longer than a client connection lasts), so it never blocked the crawler:
---   create index concurrently if not exists listings_below_market on public.listings
---     (category_id, first_seen_at desc) where status = 'active' and pct_below_median > 0 and not is_not_phone;
+-- Its index (run by hand: with the crawler paused nothing waits on the lock, and the database's
+-- 2-minute statement limit killed every background CREATE INDEX CONCURRENTLY on the throttled disk):
+--   set statement_timeout = 0;
+--   create index if not exists listings_deals_idx on public.listings (category_id, first_seen_at desc)
+--     where status = 'active' and pct_below_median > 0 and not is_not_phone;
 
 create or replace view public.my_deals with (security_invoker = true) as
 with cfg as (
