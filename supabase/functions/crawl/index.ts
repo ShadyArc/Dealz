@@ -6,7 +6,7 @@
 // Answers immediately and keeps working in the background, because pg_net doesn't wait long.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { CAP, type Slice, splitSlice } from '../../../scraper/src/crawl.ts';
+import { CAP, freshSlices, type Slice, sliceLabel, splitSlice } from '../../../scraper/src/crawl.ts';
 import { adUrl, BlockedError, Fetcher, GoneError, gpuListUrl, listUrl, MAX_PAGE } from '../../../scraper/src/fetcher.ts';
 import { Taxonomy } from '../../../scraper/src/identify.ts';
 import { detailRow, gpuPageRows, mergeBrands, pageRows, type TaxonomyRow, taxonomyRows } from '../../../scraper/src/ingest.ts';
@@ -174,6 +174,22 @@ async function pollTick(f: Fetcher, inBudget: () => boolean) {
         p_run_id: runId, p_items: pageRows(lp, new Taxonomy(mergeBrands(stored, lp))),
       });
       if (res.new === 0) break;
+    }
+
+    // ikman's cache can serve page 1 hours old: also read a few condition / district pages in
+    // rotation (each has its own cache timer), so new ads still come in when page 1 is stale.
+    try {
+      for (const slice of freshSlices(runId)) {
+        if (!inBudget()) break;
+        const lp = parseListPage(await f.get(listUrl(slice)));
+        if (!lp.ok) throw new Error(`${sliceLabel(slice)}: ${lp.error}`);
+        await rpc('ingest_list_items', { p_run_id: runId, p_items: pageRows(lp, new Taxonomy(mergeBrands(stored, lp))) });
+      }
+    } catch (e) {
+      if (e instanceof BlockedError) throw e;
+      errors++;
+      notes.push(`slices: ${String(e).slice(0, 200)}`);
+      console.error('slices', e);
     }
 
     // Graphics cards (ikman VGA Cards): the newest page every poll, plus a daily sweep of all pages

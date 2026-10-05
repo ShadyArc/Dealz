@@ -19,6 +19,27 @@ export function sliceLabel(s: Slice): string {
 
 export interface PageResult { slice: Slice; page: number; data: ListPage }
 
+/**
+ * ikman's Cloudflare cache keeps each list page for hours (the newest-phones page has been seen 9 h
+ * old), so the newest ads can sit unseen on page 1. Every slice page has its own cache timer, so the
+ * poll also reads a few of these, in rotation: a new ad shows up on its condition page and its
+ * district page too, and whichever of them is fresh brings it in. Busiest districts first.
+ */
+export const FRESH_SLICES: Slice[] = [
+  { condition: 'used' }, { location: 'colombo' }, { location: 'gampaha' },
+  { condition: 'new' }, { location: 'kandy' }, { location: 'kurunegala' },
+  { location: 'kalutara' }, { location: 'galle' }, { location: 'matara' },
+  { location: 'ratnapura' }, { location: 'kegalle' }, { location: 'anuradhapura' },
+  { location: 'badulla' }, { location: 'puttalam' }, { location: 'hambantota' },
+];
+
+/** The `count` slices to read on poll number `tick` (consecutive polls continue the rotation). */
+export function freshSlices(tick: number, count = 3): Slice[] {
+  const n = FRESH_SLICES.length;
+  const start = ((tick * count) % n + n) % n;
+  return Array.from({ length: Math.min(count, n) }, (_, i) => FRESH_SLICES[(start + i) % n]);
+}
+
 /** Most ads one slice can expose (ikman's page cap x 25 per page). */
 export const CAP = MAX_PAGE * 25;
 
