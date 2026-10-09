@@ -1,10 +1,11 @@
 // Google sign-in through Supabase Auth: the Google page opens in the browser and comes back to
 // dealz://auth-callback with a code that becomes the session (stored on the phone).
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { supabase } from './supabase';
+import { SESSION_STORAGE_KEY, supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -25,9 +26,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    let settled = false;
+    supabase.auth.getSession().then(({ data }) => { settled = true; setSession(data.session); setReady(true); });
+    // getSession refreshes an expired session over the network first; when the server is slow that
+    // can take minutes and the splash screen would stay up. Open the app after a few seconds with
+    // the session saved on the phone; the real one replaces it as soon as the refresh finishes.
+    const t = setTimeout(async () => {
+      if (settled) return;
+      try {
+        const saved = await AsyncStorage.getItem(SESSION_STORAGE_KEY);
+        if (!settled && saved) setSession(JSON.parse(saved) as Session);
+      } catch { /* nothing saved: the sign-in screen shows */ }
+      setReady(true);
+    }, 4000);
     const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    return () => { clearTimeout(t); data.subscription.unsubscribe(); };
   }, []);
 
   const userId = session?.user.id;

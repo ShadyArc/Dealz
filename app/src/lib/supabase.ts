@@ -8,6 +8,9 @@ import { AppState } from 'react-native';
 const SUPABASE_URL = 'https://erhrfqcbgjjepxiuupdj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_91cpT0hyje4rH5XryqZeQg_PmrFthKu';
 
+/** Where supabase-js keeps the signed-in session on the phone (its default key for this project). */
+export const SESSION_STORAGE_KEY = `sb-${SUPABASE_URL.replace('https://', '').split('.')[0]}-auth-token`;
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: AsyncStorage,
