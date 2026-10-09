@@ -14,5 +14,5 @@ Moving a shop to the relay, or back, is one database change: `update shops set v
    entrypoint `relay/main.ts` (no build step).
 4. In the Deno Deploy project → Settings → Environment Variables → add `RELAY_SECRET` = the same value.
 
-The relay runs every 10 minutes (Deno Deploy → project → Cron shows the runs and logs). Each shop
+The relay runs every 4 hours (the free plan bills memory time) (Deno Deploy → project → Cron shows the runs and logs). Each shop
 is read once a day, at most 3 shops per run, 3 s or more between requests, robots.txt respected.

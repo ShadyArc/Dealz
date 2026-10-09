@@ -24,7 +24,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-relay-secret': Deno.env.get('RELAY_SECRET') ?? '' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(20_000), // a slow database must not keep the relay running (billed by memory time)
   });
   if (!res.ok) throw new Error(`shop-relay ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return await res.json() as T;
@@ -73,8 +73,9 @@ async function run() {
   }
 }
 
-// Every 10 minutes; Supabase decides which shop (if any) is due.
-Deno.cron('shop relay', '*/10 * * * *', run);
+// Every 4 hours (Deno Deploy's free plan bills memory time, and each shop is read once a day, a full
+// read taking under a minute); Supabase decides which shop (if any) is due.
+Deno.cron('shop relay', '7 */4 * * *', run);
 
 // A plain page so the deployment has something to answer; it triggers nothing.
 Deno.serve(() => new Response('Dealz shop relay'));
