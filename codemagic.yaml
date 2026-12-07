@@ -1,0 +1,44 @@
+# Unsigned iPhone .ipa for sideloading (LiveContainer etc.) on Codemagic's free macOS machines.
+# Same steps as .github/workflows/ios-ipa.yml. Start it from codemagic.io -> Dealz -> Start new build.
+workflows:
+  ios-ipa-unsigned:
+    name: iOS IPA (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install dependencies
+        working_directory: app
+        script: npm ci
+      - name: Generate the iOS project
+        working_directory: app
+        script: npx expo prebuild --platform ios --clean --no-install
+      - name: Install CocoaPods
+        working_directory: app/ios
+        script: pod install
+      - name: Build Dealz.app (Release, no code signing)
+        working_directory: app/ios
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -workspace Dealz.xcworkspace \
+            -scheme Dealz \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 200
+      - name: Package the .ipa
+        working_directory: app
+        script: |
+          v=$(node -p "require('./app.json').expo.version")
+          rm -rf Payload && mkdir Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Dealz.app Payload/
+          zip -qry "Dealz-$v.ipa" Payload
+          ls -lh "Dealz-$v.ipa"
+    artifacts:
+      - app/Dealz-*.ipa
