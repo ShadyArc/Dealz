@@ -7,7 +7,7 @@ import { CategorySwitch } from '../../components/CategorySwitch';
 import { FeedList } from '../../components/FeedList';
 import { FilterChips } from '../../components/FilterChips';
 import { IconButton, Segmented, Txt } from '../../components/ui';
-import { fetchHealth, fetchTierCounts } from '../../lib/api';
+import { fetchFeedCounts, fetchLastCheck } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { DEFAULT_DEAL_TIERS, tiersDesc, useStore } from '../../lib/store';
 import { color, font } from '../../theme';
@@ -21,13 +21,19 @@ export default function DealsScreen() {
   const [suspicious, setSuspicious] = useState(0);
   const [lastCheck, setLastCheck] = useState<string | null>(null);
 
-  const refreshHeader = useCallback(() => {
-    fetchTierCounts('deals', filters, tiers.map(t => t.name)).then(setCounts).catch(() => {});
-    fetchTierCounts('suspicious', filters, []).then(c => setSuspicious(c.all)).catch(() => {});
-    fetchHealth().then(h => setLastCheck(h.last_poll_ok_at)).catch(() => {});
+  // One request for every count (deal levels and suspicious), and "updated x ago" on its own on
+  // focus: the database is small and slows right down when the app sends many requests at once.
+  const refreshCounts = useCallback(() => {
+    fetchFeedCounts(filters).then(c => {
+      const deals = c.deals ?? {};
+      setCounts(Object.fromEntries([['all', deals.all ?? 0], ...tiers.map(t => [t.name, deals[t.name] ?? 0])]));
+      setSuspicious(c.suspicious?.all ?? 0);
+    }).catch(() => {});
   }, [filters, tiers]);
-  useEffect(refreshHeader, [refreshHeader]);
-  useFocusEffect(useCallback(() => { fetchHealth().then(h => setLastCheck(h.last_poll_ok_at)).catch(() => {}); }, []));
+  useEffect(refreshCounts, [refreshCounts]);
+  const refreshLastCheck = useCallback(() => { fetchLastCheck().then(setLastCheck).catch(() => {}); }, []);
+  useFocusEffect(refreshLastCheck);
+  const refreshHeader = useCallback(() => { refreshCounts(); refreshLastCheck(); }, [refreshCounts, refreshLastCheck]);
 
   const rank = useCallback((t: string | null) => Math.max(0, tiers.findIndex(x => x.name === t)), [tiers]);
 

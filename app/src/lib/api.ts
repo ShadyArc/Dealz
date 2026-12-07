@@ -82,20 +82,22 @@ export async function fetchFeed(feed: Feed, f: FeedFilters, opts: { tier?: strin
   return (data ?? []) as FeedAd[];
 }
 
-/** Ad counts per tier (null key = all) for the segmented control. */
-export async function fetchTierCounts(feed: Feed, f: FeedFilters, tiers: string[], showLocked = true) {
-  const one = async (tier: string | null) => {
-    let q: any = supabase.from('my_deals').select('id', { count: 'exact', head: true }).eq('feed', feed);
-    if (tier) q = q.eq('tier', tier);
-    if (feed === 'damaged' && !showLocked) q = q.eq('is_locked', false);
-    const { count, error } = await applyFilters(q, f);
-    if (error) throw new Error(error.message);
-    return count ?? 0;
-  };
-  const counts = await Promise.all([null, ...tiers].map(one));
-  const out: Record<string, number> = { all: counts[0] };
-  tiers.forEach((t, i) => (out[t] = counts[i + 1]));
-  return out;
+/** Ad counts of every feed and level in one request (server function my_feed_counts), with the
+ *  same filters as the feeds: { deals: { all, AAA, Great, ... }, suspicious: { all }, damaged: { all, ... } }.
+ *  One request instead of one per level: the small database can't run many at once. */
+export type FeedCounts = Partial<Record<Feed, Record<string, number>>>;
+export async function fetchFeedCounts(f: FeedFilters, showLocked = true): Promise<FeedCounts> {
+  const category = f.category ?? 'phone';
+  const { data, error } = await supabase.rpc('my_feed_counts', {
+    p_category_id: CATEGORY_ID[category],
+    p_district: f.district ?? null,
+    p_brands: category === 'phone' && f.brands.length ? f.brands : null, // phone brands only
+    p_min_price: f.minPrice ?? null,
+    p_max_price: f.maxPrice ?? null,
+    p_show_locked: showLocked,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? {}) as FeedCounts;
 }
 
 /** Dealers repost the same phone at the same price many times: show one card per shop + phone + price. */
@@ -285,6 +287,14 @@ export interface Health {
   ad_pages_queued: number;
   backfill_status: string | null;
   scanning_paused: boolean;
+}
+
+/** When the last ikman check finished ("updated x ago"). Reads only that column: the whole
+ *  scraper_health view counts the ads table several ways and takes seconds. */
+export async function fetchLastCheck() {
+  const { data, error } = await supabase.from('scraper_health').select('last_poll_ok_at').single();
+  if (error) throw new Error(error.message);
+  return (data as { last_poll_ok_at: string | null }).last_poll_ok_at;
 }
 
 export async function fetchHealth() {

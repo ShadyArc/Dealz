@@ -6,7 +6,7 @@ import { CategorySwitch } from '../../components/CategorySwitch';
 import { FeedList } from '../../components/FeedList';
 import { FilterChips } from '../../components/FilterChips';
 import { Segmented, Txt } from '../../components/ui';
-import { fetchTierCounts } from '../../lib/api';
+import { fetchFeedCounts } from '../../lib/api';
 import { DEFAULT_DAMAGED_TIERS, useStore } from '../../lib/store';
 import { color, font } from '../../theme';
 
@@ -23,7 +23,10 @@ export default function DamagedScreen() {
   const things = isGpu ? 'Graphics cards' : 'Phones';
 
   const refreshCounts = useCallback(() => {
-    fetchTierCounts('damaged', filters, tiers.map(t => t.name), showLocked).then(setCounts).catch(() => {});
+    fetchFeedCounts(filters, showLocked).then(c => {
+      const damaged = c.damaged ?? {};
+      setCounts(Object.fromEntries([['all', damaged.all ?? 0], ...tiers.map(t => [t.name, damaged[t.name] ?? 0])]));
+    }).catch(() => {});
   }, [filters, tiers, showLocked]);
   useEffect(refreshCounts, [refreshCounts]);
 
