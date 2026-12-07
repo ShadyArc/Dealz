@@ -2,6 +2,18 @@
 
 An Android app for Sri Lanka that finds **used phones and graphics cards on ikman.lk priced below what the same item usually sells for**, flags damaged, locked and fake ones, and compares **brand-new prices across 22 shop websites**. New deals arrive as push notifications.
 
+**Stop scrolling ikman.** Dealz watches every phone and graphics card ad around the clock, works out what each one should cost, and tells you the moment a real bargain is posted. Broken, locked and too-good-to-be-true ads are sorted out for you, so you only call the sellers worth calling.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/deals.png" width="160" alt="Deals tab: ads ranked by how far below market they are" /><br /><sub><b>Deals</b><br />Ranked by how far below market</sub></td>
+    <td align="center"><img src="docs/screenshots/ad-page.png" width="160" alt="Ad page: this ad's price against the usual market range and shop prices" /><br /><sub><b>Ad page</b><br />This price vs the market</sub></td>
+    <td align="center"><img src="docs/screenshots/damaged.png" width="160" alt="Damaged tab: faulty phones with their faults listed, priced against working ones" /><br /><sub><b>Damaged</b><br />Faults named, priced fairly</sub></td>
+    <td align="center"><img src="docs/screenshots/shops.png" width="160" alt="Shops tab: brand-new prices across shop websites, cheapest first" /><br /><sub><b>Shops</b><br />New prices, cheapest first</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="160" alt="Settings: your own deal levels by price cut and rupee saving" /><br /><sub><b>Settings</b><br />Your own deal levels</sub></td>
+  </tr>
+</table>
+
 The app is built with Expo (React Native) and runs on Supabase (Postgres, pg_cron, Edge Functions). Releases go out through ArkStore and over-the-air updates. The original spec is in [`docs/plan.md`](docs/plan.md).
 
 ## Features
