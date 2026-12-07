@@ -1,0 +1,79 @@
+# Unsigned iPhone .ipa for sideloading (LiveContainer, SideStore, Sideloadly…). Builds on a GitHub
+# macOS runner with Xcode, no Apple Developer account and no EAS. The sideloading app signs it.
+# Run from the GitHub app/website: Actions -> "iOS IPA (unsigned)" -> Run workflow.
+# The .ipa appears under the run's "Artifacts" (download is a .zip holding Dealz-<version>.ipa).
+# Push notifications don't work in a sideloaded build (no Apple push entitlement).
+name: iOS IPA (unsigned)
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Also attach the .ipa to this existing GitHub release (e.g. v1.4.0). Leave empty to skip.
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+
+      - name: Generate the iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods
+        working-directory: app/ios
+        run: pod install
+
+      - name: Build Dealz.app (Release, no code signing)
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace Dealz.xcworkspace \
+            -scheme Dealz \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 200
+
+      - name: Package the .ipa
+        run: |
+          v=$(node -p "require('./app.json').expo.version")
+          echo "IPA=Dealz-$v.ipa" >> "$GITHUB_ENV"
+          rm -rf Payload && mkdir Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Dealz.app Payload/
+          zip -qry "Dealz-$v.ipa" Payload
+          ls -lh "Dealz-$v.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA }}
+          path: app/${{ env.IPA }}
+          if-no-files-found: error
+
+      - name: Attach to the GitHub release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$TAG" "$IPA" --clobber
