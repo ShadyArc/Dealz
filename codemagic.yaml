@@ -1,15 +1,41 @@
-# Unsigned iPhone .ipa for sideloading (LiveContainer etc.) on Codemagic's free macOS machines.
-# Same steps as .github/workflows/ios-ipa.yml. Start it from codemagic.io -> Dealz -> Start new build.
+# Codemagic builds (stand-in for GitHub Actions while that's unavailable).
+# Push a tag like v1.4.0 (matching app/app.json "version") and both workflows run: each attaches its
+# file to the GitHub release for that tag, creating the release if it doesn't exist yet.
+# Either workflow can also be started by hand from codemagic.io; a build that isn't from a tag only
+# keeps its file under the build's Artifacts.
+#
+# Set up once in Codemagic (app settings -> Environment variables, mark both as secret):
+#   group "github": GITHUB_TOKEN = a GitHub fine-grained token for ShadyArc/Dealz with "Contents: Read and write"
+#   group "expo":   EXPO_TOKEN   = expo.dev -> Account settings -> Access tokens
+
+definitions:
+  tag_trigger: &tag_trigger
+    events: [tag]
+    tag_patterns:
+      - pattern: 'v*'
+  check_tag: &check_tag
+    name: Tag matches the app version
+    working_directory: app
+    script: |
+      if [ -n "$CM_TAG" ]; then
+        v=$(node -p "require('./app.json').expo.version")
+        [ "v$v" = "$CM_TAG" ] || { echo "Tag $CM_TAG but app.json version is $v"; exit 1; }
+      fi
+
 workflows:
+  # Unsigned iPhone .ipa for sideloading (LiveContainer etc.). Same steps as .github/workflows/ios-ipa.yml.
   ios-ipa-unsigned:
     name: iOS IPA (unsigned)
     instance_type: mac_mini_m2
     max_build_duration: 90
+    triggering: *tag_trigger
     environment:
+      groups: [github]
       node: 22
       xcode: latest
       cocoapods: default
     scripts:
+      - *check_tag
       - name: Install dependencies
         working_directory: app
         script: npm ci
@@ -38,7 +64,44 @@ workflows:
           v=$(node -p "require('./app.json').expo.version")
           rm -rf Payload && mkdir Payload
           cp -R ios/build/Build/Products/Release-iphoneos/Dealz.app Payload/
-          zip -qry "Dealz-$v.ipa" Payload
-          ls -lh "Dealz-$v.ipa"
+          zip -qry "Dealz-v$v.ipa" Payload
+          ls -lh "Dealz-v$v.ipa"
+      - name: Attach to the GitHub release
+        script: |
+          if [ -z "$CM_TAG" ]; then echo "Not a tag build, skipping the release"; exit 0; fi
+          node tools/publish-release.mjs "$CM_TAG" "app/Dealz-$CM_TAG.ipa"
     artifacts:
       - app/Dealz-*.ipa
+
+  # Android release for ArkStore. Same as .github/workflows/release.yml: the APK is built and signed on
+  # EAS (production profile, same keystore as before so updates install over the old app), then
+  # downloaded and attached to the GitHub release. ArkStore picks up new releases within ~30 minutes.
+  android-release:
+    name: Android release (APK via EAS)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    triggering: *tag_trigger
+    environment:
+      groups: [github, expo]
+      node: 22
+    scripts:
+      - *check_tag
+      - name: Install dependencies
+        working_directory: app
+        script: npm ci
+      - name: Build the APK on EAS
+        working_directory: app
+        script: npx -y eas-cli@latest build --platform android --profile production --non-interactive --wait --json > build.json
+      - name: Download it
+        working_directory: app
+        script: |
+          v=$(node -p "require('./app.json').expo.version")
+          url=$(node -p "JSON.parse(require('fs').readFileSync('build.json', 'utf8'))[0].artifacts.buildUrl")
+          curl -sSfL "$url" -o "Dealz-v$v.apk"
+          ls -lh "Dealz-v$v.apk"
+      - name: Attach to the GitHub release
+        script: |
+          if [ -z "$CM_TAG" ]; then echo "Not a tag build, skipping the release"; exit 0; fi
+          node tools/publish-release.mjs "$CM_TAG" "app/Dealz-$CM_TAG.apk"
+    artifacts:
+      - app/Dealz-*.apk
